@@ -1,0 +1,14 @@
+extends layout
+include mixins
+
+block content
+	section.intro
+		h1 Browse music sample relationships
+		p.intro-text Explore 120,000+ connections between tracks. All metadata is in the public domain, curated by the #[a(href="https://musicbrainz.org") MusicBrainz] community.
+
+	if recentSamples && recentSamples.length > 0
+		section.sample-section
+			h2 Recently added
+			.sample-list
+				each s in recentSamples
+					+samplePair(s)

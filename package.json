@@ -1,0 +1,24 @@
+{
+	"name": "sample-brainz",
+	"version": "0.1.0",
+	"type": "module",
+	"scripts": {
+		"dev": "bun run --watch src/server.ts & bun build src/client/main.ts --outdir=public --watch & stylus -w src/styles/main.styl -o public/styles.css",
+		"build": "bun build src/client/main.ts --outdir=public && stylus src/styles/main.styl -o public/styles.css",
+		"start": "bun src/server.ts"
+	},
+	"dependencies": {
+		"csv-parse": "^6.1.0",
+		"hono": "^4.6.0",
+		"instantsearch.css": "^8.9.0",
+		"instantsearch.js": "^4.75.0",
+		"pg": "^8.17.1",
+		"pug": "^3.0.3"
+	},
+	"devDependencies": {
+		"@types/bun": "latest",
+		"@types/pg": "^8.16.0",
+		"@types/pug": "^2.0.10",
+		"stylus": "^0.64.0"
+	}
+}

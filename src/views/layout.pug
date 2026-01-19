@@ -1,0 +1,26 @@
+doctype html
+html(lang="en")
+	head
+		meta(charset="UTF-8")
+		meta(name="viewport" content="width=device-width, initial-scale=1.0")
+		title= title + " | SampleBrainz"
+		link(rel="stylesheet" href="/public/styles.css")
+	body
+		header.header
+			.header-inner
+				a.logo(href="/")
+					span.logo-main Sample
+					span.logo-dim Brainz
+				#searchbox
+
+		.container
+			#search-overlay
+				#hits
+
+			main.main
+				block content
+
+			footer.footer
+				p Metadata from #[a(href="https://musicbrainz.org") MusicBrainz] · Album art from #[a(href="https://coverartarchive.org") Cover Art Archive] · Artist photos from #[a(href="https://fanart.tv") fanart.tv] · Website #[a(href="#") source on GitHub]
+
+		script(src="/public/main.js")

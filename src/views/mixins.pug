@@ -1,0 +1,28 @@
+//- Single song item (used in search results and sample lists)
+mixin songItem(id, releaseGroupMbid, title, artist, year)
+	a.hit(href=`/recording/${id}`)
+		.hit-art&attributes({style: `background-image: url('${releaseGroupMbid ? `https://coverartarchive.org/release-group/${releaseGroupMbid}/front-250` : ''}'), url('/public/placeholder.svg')`})
+		.hit-info
+			span.hit-title= title
+			span.hit-artist= artist
+			if year
+				span.hit-year= year
+
+//- Sample pair (sampled song -> sampler song)
+mixin samplePair(s)
+	.sample-pair
+		a.sample-item(href=`/recording/${s.sampled_id}`)
+			.hit-art&attributes({style: `background-image: url('${s.sampled_release_group_mbid ? `https://coverartarchive.org/release-group/${s.sampled_release_group_mbid}/front-250` : ''}'), url('/public/placeholder.svg')`})
+			.sample-item-info
+				span.hit-title= s.sampled_title
+				span.hit-artist= s.sampled_artist
+				if s.sampled_year
+					span.hit-year= s.sampled_year
+		.sample-arrow →
+		a.sample-item(href=`/recording/${s.sampler_id}`)
+			.hit-art&attributes({style: `background-image: url('${s.sampler_release_group_mbid ? `https://coverartarchive.org/release-group/${s.sampler_release_group_mbid}/front-250` : ''}'), url('/public/placeholder.svg')`})
+			.sample-item-info
+				span.hit-title= s.sampler_title
+				span.hit-artist= s.sampler_artist
+				if s.sampler_year
+					span.hit-year= s.sampler_year

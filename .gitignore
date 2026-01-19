@@ -1,0 +1,11 @@
+/public
+/dist
+
+node_modules
+
+# Runtime/temp
+scratch
+*.log
+
+/pgdata
+/dumps

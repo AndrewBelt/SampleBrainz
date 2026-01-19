@@ -1,0 +1,37 @@
+extends layout
+include mixins
+
+block content
+	article.artist
+		header.artist-header
+			if artist.image
+				a.artist-image-link(href=artist.imageFull target="_blank")
+					.artist-image(style=`background-image: url('${artist.image}')`)
+			else
+				.artist-image(style="background-image: url('/public/placeholder.svg'); background-size: 40%; background-repeat: no-repeat; background-position: center;")
+			.artist-info
+				h1= artist.name
+				.artist-links
+					each link in links
+						a.link-item(href=link.url target="_blank" rel="noopener")
+							img.link-icon(src=`/public/icons/${link.id}.svg` alt="")
+							span= link.name
+
+		if samples.length > 0
+			section.sample-section
+				h2 Samples
+				p.section-desc Songs by #{artist.name} that sample other recordings
+				.sample-list
+					each s in samples
+						+samplePair(s)
+
+		if sampledBy.length > 0
+			section.sample-section
+				h2 Sampled by
+				p.section-desc Songs by #{artist.name} that have been sampled by others
+				.sample-list
+					each s in sampledBy
+						+samplePair(s)
+
+		if samples.length === 0 && sampledBy.length === 0
+			.no-samples No sample relationships found for this artist.

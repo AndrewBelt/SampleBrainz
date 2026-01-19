@@ -1,0 +1,49 @@
+extends layout
+include mixins
+
+block content
+	article.recording
+		header.recording-header
+			if release && release.release_group_mbid
+				a.recording-art-link(href=`https://coverartarchive.org/release-group/${release.release_group_mbid}/front` target="_blank")
+					.recording-art(style=`background-image: url('https://coverartarchive.org/release-group/${release.release_group_mbid}/front-250'), url('/public/placeholder.svg')`)
+			else
+				.recording-art(style=`background-image: url(''), url('/public/placeholder.svg')`)
+			.recording-info
+				h1= recording.title
+				p.artist
+					if recording.artist_mbid
+						a(href=`/artist/${recording.artist_mbid}`)= recording.artist_name
+					else
+						= recording.artist_name
+				if release
+					p.release
+						span= release.release_name
+						if release.year
+							span.year= ' (' + release.year + ')'
+				span.debug-listens= listens + ' listens'
+				.recording-links
+					each link in links
+						a.link-item(href=link.url target="_blank" rel="noopener")
+							img.link-icon(src=`/public/icons/${link.id}.svg` alt="")
+							span= link.name
+
+
+		- const samples = relations.filter(r => r.direction === 'forward')
+		- const sampledBy = relations.filter(r => r.direction === 'backward')
+
+		if samples.length > 0
+			section.sample-section
+				h2 Samples
+				.sample-list
+					each rel in samples
+						+songItem(rel.target_id, rel.release_group_mbid, rel.target_title, rel.target_artist, rel.year)
+
+		if sampledBy.length > 0
+			section.sample-section
+				h2 Sampled By
+				.sample-list
+					each rel in sampledBy
+						+songItem(rel.target_id, rel.release_group_mbid, rel.target_title, rel.target_artist, rel.year)
+
+		p.contribute Know a sample? #[a(href=`https://musicbrainz.org/recording/${recording.id}/edit` target="_blank") Add it on MusicBrainz]
