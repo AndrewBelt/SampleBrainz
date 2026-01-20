@@ -3,13 +3,9 @@ import instantsearch from "instantsearch.js"
 import {searchBox, hits, configure} from "instantsearch.js/es/widgets"
 
 const overlay = document.getElementById("search-overlay")
-const main = document.querySelector(".main")
-const footer = document.querySelector(".footer")
 
 function showOverlay(show: boolean) {
 	if (overlay) overlay.classList.toggle("active", show)
-	if (main) (main as HTMLElement).style.display = show ? "none" : ""
-	if (footer) (footer as HTMLElement).style.display = show ? "none" : ""
 }
 
 const searchClient = {
@@ -49,6 +45,10 @@ search.addWidgets([
 		placeholder: "Search...",
 		showSubmit: false,
 		showReset: true,
+		queryHook(query, refine) {
+			clearTimeout((window as any).__searchDebounce)
+			;(window as any).__searchDebounce = setTimeout(() => refine(query), 150)
+		},
 	}),
 
 	hits({
@@ -56,7 +56,7 @@ search.addWidgets([
 		templates: {
 			item: (hit: any, {html}: any) => html`
 				<a class="hit" href="/recording/${hit.id}">
-					<div class="hit-art" style="background-image: url('${hit.release_group_mbid ? `https://coverartarchive.org/release-group/${hit.release_group_mbid}/front-250` : ''}'), url('/public/placeholder.svg')"></div>
+					<div class="hit-art" style="background-image: url('${hit.release_group_mbid ? `/cover/${hit.release_group_mbid}` : ''}'), url('/public/placeholder.svg')"></div>
 					<div class="hit-info">
 						<span class="hit-title">${hit.recording_name}</span>
 						<span class="hit-artist">${hit.artist_name}</span>

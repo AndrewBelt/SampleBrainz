@@ -148,27 +148,20 @@ a
 
 #search-overlay
 	display none
-	position absolute
-	top 0
-	left 16px
-	right 16px
-	z-index 100
-	background $bg
-	min-height 200px
 	&.active
-		display block
+		display flex
+		flex-direction column
+		flex 1
+	&.active + .main
+		display none
 
 #hits
 	border 1px solid $border
 	border-radius 3px
 	background $bg
-	margin-top 16px
+	margin-bottom 32px
 	&:empty
 		display none
-
-#hits:empty + .main,
-#hits:empty + .main + .footer
-	display block
 
 .ais-Hits-list
 	list-style none

@@ -24,4 +24,8 @@ CREATE INDEX idx_l_recording_url_entity1 ON l_recording_url (entity1);
 CREATE INDEX idx_l_artist_url_entity0 ON l_artist_url (entity0);
 CREATE INDEX idx_l_artist_url_entity1 ON l_artist_url (entity1);
 
+CREATE INDEX idx_medium_release ON medium (release);
+CREATE INDEX idx_track_recording ON track (recording);
+CREATE INDEX idx_track_medium ON track (medium);
+
 COMMIT;

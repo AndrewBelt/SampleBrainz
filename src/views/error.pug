@@ -2,6 +2,6 @@ extends layout
 
 block content
 	section.error-page
-		h1 Error
-		p= message
+		h1= status || 'Error'
+		p= message || 'Something went wrong'
 		a(href="/") Back to home

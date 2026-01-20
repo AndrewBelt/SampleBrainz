@@ -9,3 +9,5 @@ scratch
 
 /pgdata
 /dumps
+/docs
+/cache

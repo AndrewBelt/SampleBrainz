@@ -6,7 +6,7 @@ block content
 		header.recording-header
 			if release && release.release_group_mbid
 				a.recording-art-link(href=`https://coverartarchive.org/release-group/${release.release_group_mbid}/front` target="_blank")
-					.recording-art(style=`background-image: url('https://coverartarchive.org/release-group/${release.release_group_mbid}/front-250'), url('/public/placeholder.svg')`)
+					.recording-art(style=`background-image: url('/cover/${release.release_group_mbid}'), url('/public/placeholder.svg')`)
 			else
 				.recording-art(style=`background-image: url(''), url('/public/placeholder.svg')`)
 			.recording-info

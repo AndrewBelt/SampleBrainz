@@ -19,6 +19,8 @@ TABLES=(
 	"url"
 	"l_recording_url"
 	"l_artist_url"
+	"medium"
+	"track"
 )
 
 DERIVED_TABLES=(
@@ -70,6 +72,8 @@ SELECT table_name, row_count FROM (
 	UNION ALL SELECT 'l_recording_recording', COUNT(*) FROM musicbrainz.l_recording_recording
 	UNION ALL SELECT 'l_recording_url', COUNT(*) FROM musicbrainz.l_recording_url
 	UNION ALL SELECT 'l_artist_url', COUNT(*) FROM musicbrainz.l_artist_url
+	UNION ALL SELECT 'medium', COUNT(*) FROM musicbrainz.medium
+	UNION ALL SELECT 'track', COUNT(*) FROM musicbrainz.track
 ) t ORDER BY table_name;
 SQL
 

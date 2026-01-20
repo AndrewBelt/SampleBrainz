@@ -192,4 +192,31 @@ CREATE TABLE l_artist_url (
     entity1_credit TEXT DEFAULT ''
 );
 
+CREATE TABLE medium (
+    id SERIAL PRIMARY KEY,
+    release INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    format INTEGER,
+    name VARCHAR DEFAULT '',
+    edits_pending INTEGER DEFAULT 0,
+    last_updated TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    track_count INTEGER DEFAULT 0,
+    gid UUID
+);
+
+CREATE TABLE track (
+    id SERIAL PRIMARY KEY,
+    gid UUID NOT NULL,
+    medium INTEGER NOT NULL,
+    recording INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    number VARCHAR NOT NULL,
+    name VARCHAR NOT NULL,
+    artist_credit INTEGER NOT NULL,
+    length INTEGER,
+    edits_pending INTEGER DEFAULT 0,
+    last_updated TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    is_data_track BOOLEAN DEFAULT FALSE
+);
+
 COMMIT;
