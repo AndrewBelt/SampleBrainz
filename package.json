@@ -13,12 +13,18 @@
 		"instantsearch.css": "^8.9.0",
 		"instantsearch.js": "^4.75.0",
 		"pg": "^8.17.1",
-		"pug": "^3.0.3"
+		"pg-copy-streams": "^7.0.0",
+		"pug": "^3.0.3",
+		"tar-stream": "^3.1.7",
+		"unbzip2-stream": "^1.4.3"
 	},
 	"devDependencies": {
 		"@types/bun": "latest",
 		"@types/pg": "^8.16.0",
+		"@types/pg-copy-streams": "^1.2.5",
 		"@types/pug": "^2.0.10",
+		"@types/tar-stream": "^3.1.4",
+		"@types/unbzip2-stream": "^1.4.3",
 		"stylus": "^0.64.0"
 	}
 }
