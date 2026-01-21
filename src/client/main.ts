@@ -71,3 +71,8 @@ search.addWidgets([
 ])
 
 search.start()
+
+// Prevent Enter from defocusing search
+document.querySelector("#searchbox form")?.addEventListener("submit", (e) => {
+	e.preventDefault()
+})
