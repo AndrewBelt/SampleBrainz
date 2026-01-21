@@ -83,7 +83,7 @@ async function createTable() {
 
 async function getRecordingCount(): Promise<number> {
 	const result = await pgPool.query(`
-		SELECT COUNT(*) as count FROM search_recordings
+		SELECT COUNT(*) as count FROM musicbrainz.recording
 	`)
 	return parseInt(result.rows[0].count)
 }
@@ -101,13 +101,23 @@ async function* fetchRecordings(batchSize: number) {
 		await client.query(`
 			DECLARE recordings_cursor CURSOR FOR
 			SELECT
-				id as mbid,
-				recording_name,
-				artist_name,
-				artist_aliases,
-				listens
-			FROM search_recordings
-			ORDER BY id
+				r.gid AS mbid,
+				r.name AS recording_name,
+				ac.name AS artist_name,
+				COALESCE(agg_aliases.names, '') AS artist_aliases,
+				COALESCE(rl.listens, 0) AS listens
+			FROM musicbrainz.recording r
+			JOIN musicbrainz.artist_credit ac ON ac.id = r.artist_credit
+			LEFT JOIN recording_listens rl ON rl.recording_mbid = r.gid
+			LEFT JOIN (
+				SELECT
+					acn.artist_credit,
+					string_agg(DISTINCT aa.name, ' ') AS names
+				FROM musicbrainz.artist_credit_name acn
+				JOIN musicbrainz.artist_alias aa ON aa.artist = acn.artist
+				GROUP BY acn.artist_credit
+			) agg_aliases ON agg_aliases.artist_credit = r.artist_credit
+			ORDER BY r.gid
 		`)
 
 		while (true) {
@@ -162,39 +172,10 @@ async function populateTable() {
 	console.log(`Time: ${elapsed.toFixed(1)}s (${(totalIndexed / elapsed).toFixed(0)} docs/sec)`)
 }
 
-async function testSearch() {
-	console.log("\nTesting search...")
-
-	// Test realistic queries
-	const tests = [
-		"black cow",
-		"herbie rockit",
-		"daft punk lucky",
-		"jackson billie",
-		"nirvana smell",
-		"beatles hey jude",
-		"thriller",
-	]
-
-	for (const q of tests) {
-		const escaped = q.replace(/'/g, "\\'")
-		const result = await manticoreQuery(
-			`SELECT recording_name, artist_name, listens, weight()*ln(listens+2) as score FROM recordings WHERE MATCH('${escaped}') ORDER BY score DESC LIMIT 3 OPTION ranker=bm25`
-		)
-		console.log(`\n"${q}":`)
-		if (result[0]?.data) {
-			for (const row of result[0].data) {
-				console.log(`  ${row.recording_name} - ${row.artist_name} (${row.listens} listens)`)
-			}
-		}
-	}
-}
-
 async function main() {
 	try {
 		await createTable()
 		await populateTable()
-		await testSearch()
 	} catch (err) {
 		console.error("Error:", err)
 		process.exit(1)
