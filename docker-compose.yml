@@ -9,14 +9,14 @@ services:
       POSTGRES_DB: musicbrainz_db
     volumes:
       - ./pgdata:/var/lib/postgresql/data
-    mem_limit: 8g
+    mem_limit: 4g
 
   manticore:
     image: manticoresearch/manticore:15.1.0
-    command: searchd --nodetach
+    command: searchd --nodetach --listen 0.0.0.0:9306:mysql --listen 0.0.0.0:9308:http
     ports:
-      - "127.0.0.1:9306:9306"   # MySQL protocol
-      - "127.0.0.1:9308:9308"   # HTTP API
+      - "127.0.0.1:9306:9306"   # MySQL protocol (localhost only)
+      - "127.0.0.1:9308:9308"   # HTTP API (localhost only)
     volumes:
       - ./manticore_data:/var/lib/manticore
     ulimits:
