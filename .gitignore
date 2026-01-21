@@ -1,14 +1,8 @@
-/public
-/dist
-
 node_modules
-
-# Runtime/temp
-scratch
-*.log
-
+/build
+/dumps
 /pgdata
 /manticore_data
-/dumps
-/docs
 /cache
+/scratch
+/docs

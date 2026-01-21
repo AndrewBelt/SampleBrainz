@@ -3,8 +3,8 @@
 	"version": "0.1.0",
 	"type": "module",
 	"scripts": {
-		"dev": "bun run --watch src/server.ts & bun build src/client/main.ts --outdir=public --watch & stylus -w src/styles/main.styl -o public/styles.css",
-		"build": "bun build src/client/main.ts --outdir=public && stylus src/styles/main.styl -o public/styles.css",
+		"dev": "bun run --watch src/server.ts & bun build src/client/main.ts --outdir=build/public --watch & stylus -w src/styles/main.styl -o build/public/styles.css",
+		"build": "bun build src/client/main.ts --outdir=build/public && stylus src/styles/main.styl -o build/public/styles.css",
 		"start": "bun src/server.ts"
 	},
 	"dependencies": {

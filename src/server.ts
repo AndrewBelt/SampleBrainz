@@ -143,8 +143,9 @@ function generateArtistLinks(artistName: string): ServiceLink[] {
 // --- App ---
 const app = new Hono()
 
-// Static files
-app.use("/public/*", serveStatic({root: "./"}))
+// Static files - build outputs first, then static assets
+app.use("/*", serveStatic({root: "./build/public"}))
+app.use("/*", serveStatic({root: "./public"}))
 
 // Cover art proxy with caching
 app.get("/cover/:mbid", async (c) => {

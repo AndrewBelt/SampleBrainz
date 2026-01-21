@@ -25,7 +25,7 @@ html(lang="en")
 			meta(name="twitter:image" content=ogImage)
 		if schema
 			script(type="application/ld+json")!= JSON.stringify(schema)
-		link(rel="stylesheet" href="/public/styles.css")
+		link(rel="stylesheet" href="/styles.css")
 	body
 		header.header
 			nav.header-inner
@@ -44,4 +44,4 @@ html(lang="en")
 			footer.footer
 				p Metadata from #[a(href="https://musicbrainz.org") MusicBrainz] · Album art from #[a(href="https://coverartarchive.org") Cover Art Archive] · Artist photos from #[a(href="https://fanart.tv") fanart.tv] · Website #[a(href="#") source on GitHub]
 
-		script(src="/public/main.js")
+		script(src="/main.js")

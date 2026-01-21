@@ -8,13 +8,13 @@ block content
 				a.artist-image-link(href=artist.imageFull target="_blank")
 					.artist-image(style=`background-image: url('${artist.image}')`)
 			else
-				.artist-image(style="background-image: url('/public/placeholder.svg'); background-size: 40%; background-repeat: no-repeat; background-position: center;")
+				.artist-image(style="background-image: url('/placeholder.svg'); background-size: 40%; background-repeat: no-repeat; background-position: center;")
 			.artist-info
 				h1= artist.name
 				.artist-links
 					each link in links
 						a.link-item(href=link.url target="_blank" rel="noopener")
-							img.link-icon(src=`/public/icons/${link.id}.svg` alt="")
+							img.link-icon(src=`/icons/${link.id}.svg` alt="")
 							span= link.name
 
 		if samples.length > 0
