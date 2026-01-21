@@ -59,7 +59,7 @@ search.addWidgets([
 					<div class="hit-art" style="background-image: url('${hit.release_group_mbid ? `/cover/${hit.release_group_mbid}` : ''}'), url('/public/placeholder.svg')"></div>
 					<div class="hit-info">
 						<span class="hit-title">${hit.recording_name}</span>
-						<span class="hit-artist">${hit.artist_name}</span>
+						<span class="hit-artist">${hit.artist_name}${hit.year ? html` <span class="year">(${hit.year})</span>` : ''}</span>
 					</div>
 				</a>
 			`,

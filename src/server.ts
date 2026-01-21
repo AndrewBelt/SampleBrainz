@@ -8,6 +8,7 @@ import {join} from "path"
 // --- Config ---
 const PORT = parseInt(process.env.PORT || "3000")
 const FANART_API_KEY = process.env.FANART_API_KEY || ""
+const MANTICORE_URL = process.env.MANTICORE_URL || "http://localhost:9308"
 const MIN_LISTEN_COUNT = 100
 const COVER_CACHE_DIR = "cache/covers"
 const COVER_CACHE_MAX_AGE = 30 * 24 * 60 * 60 // 30 days in seconds
@@ -22,7 +23,7 @@ const pool = new Pool({
 
 // Configure each new connection
 pool.on("connect", (client) => {
-	client.query("SET jit = off")  // JIT causes 27s+ query times with ParadeDB
+	client.query("SET jit = off")  // JIT can cause slow query times with complex queries
 })
 
 // --- Helpers ---
@@ -159,9 +160,7 @@ app.get("/cover/:mbid", async (c) => {
 	// Check cache
 	try {
 		const fileStat = await stat(path)
-		if (Date.now() - fileStat.mtimeMs < COVER_CACHE_MAX_AGE * 1000) {
-			return new Response(Bun.file(path), { headers })
-		}
+		return new Response(Bun.file(path), { headers })
 	} catch {
 		// File doesn't exist, will fetch
 	}
@@ -605,7 +604,7 @@ app.get("/artist/:id", async (c) => {
 	}
 })
 
-// Search API - ParadeDB BM25
+// Search API - Manticore Search
 app.get("/api/search", async (c) => {
 	const q = c.req.query("q") || ""
 
@@ -614,42 +613,57 @@ app.get("/api/search", async (c) => {
 	}
 
 	try {
-		// Build cross-field matching for multi-word queries
-		const words = q.trim().split(/\s+/)
-		let crossMatch = ''
-		if (words.length >= 2) {
-			const firstWords = words.slice(0, -1).join(' ')
-			const lastWord = words[words.length - 1]
-			// Boost when artist matches first words AND recording matches last word (or vice versa)
-			crossMatch = `(artist_ngram:(${firstWords}) AND recording_ngram:(${lastWord}))^15 OR (recording_ngram:(${firstWords}) AND artist_ngram:(${lastWord}))^15 OR (artist_name:(${firstWords}) AND recording_name:(${lastWord}))^20 OR (recording_name:(${firstWords}) AND artist_name:(${lastWord}))^20 OR `
+		// Escape special characters for Manticore MATCH
+		const escaped = q.replace(/(['"\\])/g, "\\$1")
+
+		// Search Manticore with BM25 ranking and popularity boost
+		const manticoreRes = await fetch(`${MANTICORE_URL}/sql?mode=raw`, {
+			method: "POST",
+			headers: { "Content-Type": "text/plain" },
+			body: `SELECT mbid, recording_name, artist_name, listens, sqrt(listens+1)*weight() as score FROM recordings WHERE MATCH('${escaped}') ORDER BY score DESC LIMIT 30 OPTION ranker=bm25`,
+		})
+
+		if (!manticoreRes.ok) {
+			throw new Error(`Manticore error: ${manticoreRes.status}`)
 		}
 
-		const result = await pool.query(`
-			SELECT sub.id, sub.recording_name, sub.artist_name, rg.gid as release_group_mbid, sub.listens, sub.bm25_score
-			FROM (
-				SELECT
-					sr.id,
-					sr.recording_name,
-					sr.artist_name,
-					sr.listens,
-					paradedb.score(sr.id) as bm25_score
-				FROM search_recordings sr
-				WHERE sr.id @@@ paradedb.parse(
-					$2 || 'recording_name:"' || $1 || '"^20 OR recording_name:(' || $1 || ') OR artist_name:(' || $1 || ') OR artist_aliases:(' || $1 || ') OR recording_ngram:(' || $1 || ') OR artist_ngram:(' || $1 || ') OR aliases_ngram:(' || $1 || ')'
-				)
-				ORDER BY paradedb.score(sr.id) DESC
-				LIMIT 2000
-			) sub
-			LEFT JOIN canonical_recording c ON c.recording_mbid = sub.id
+		const manticoreData = await manticoreRes.json()
+		const searchResults = manticoreData[0]?.data || []
+
+		if (searchResults.length === 0) {
+			return c.json({hits: [], found: 0})
+		}
+
+		// Get release group info from PostgreSQL for album art
+		const mbids = searchResults.map((r: any) => r.mbid)
+		const releaseResult = await pool.query(`
+			SELECT c.recording_mbid as id, rg.gid as release_group_mbid, rgm.first_release_date_year as year
+			FROM canonical_recording c
 			LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
 			LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
-			ORDER BY sub.bm25_score * power(sub.listens + 2, 0.2) DESC
-			LIMIT 30
-		`, [q, crossMatch])
+			LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rg.id
+			WHERE c.recording_mbid = ANY($1)
+		`, [mbids])
+
+		// Build lookup map for release info
+		const releaseMap = new Map(releaseResult.rows.map((r: any) => [r.id, r]))
+
+		// Combine Manticore results with PostgreSQL release info
+		const hits = searchResults.map((r: any) => {
+			const release = releaseMap.get(r.mbid) || {}
+			return {
+				id: r.mbid,
+				recording_name: r.recording_name,
+				artist_name: r.artist_name,
+				listens: r.listens,
+				release_group_mbid: release.release_group_mbid || null,
+				year: release.year || null,
+			}
+		})
 
 		return c.json({
-			hits: result.rows,
-			found: result.rows.length,
+			hits,
+			found: hits.length,
 		})
 	} catch (err) {
 		console.error("Search error:", err)

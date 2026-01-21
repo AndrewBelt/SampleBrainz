@@ -1,15 +1,27 @@
 // =============================================================================
-// Variables
+// Variables (CSS custom properties for dark mode support)
 // =============================================================================
 
-$bg = #fff
-$bg-alt = #f5f5f5
-$border = #e0e0e0
-$text = #333
-$text-secondary = #666
-$text-muted = #999
-$link = #0066cc
 $max-width = 800px
+
+:root
+	--bg #fff
+	--bg-alt #f5f5f5
+	--border #e0e0e0
+	--text #333
+	--text-secondary #666
+	--text-muted #999
+	--link #0066cc
+
+@media (prefers-color-scheme: dark)
+	:root
+		--bg #1a1a1a
+		--bg-alt #252525
+		--border #3a3a3a
+		--text #e8e8e8
+		--text-secondary #aaa
+		--text-muted #777
+		--link #5c9fd4
 
 // =============================================================================
 // Reset & Base
@@ -26,8 +38,8 @@ html
 
 body
 	height 100%
-	background $bg
-	color $text
+	background var(--bg)
+	color var(--text)
 	font-family -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif
 	font-size 14px
 	line-height 1.5
@@ -35,7 +47,7 @@ body
 	flex-direction column
 
 a
-	color $link
+	color var(--link)
 	text-decoration none
 	&:hover
 		text-decoration underline
@@ -45,8 +57,8 @@ a
 // =============================================================================
 
 .header
-	border-bottom 1px solid $border
-	background $bg
+	border-bottom 1px solid var(--border)
+	background var(--bg)
 
 .header-inner
 	display flex
@@ -74,11 +86,11 @@ a
 .footer
 	text-align center
 	padding 16px 0
-	color $text-muted
+	color var(--text-muted)
 	font-size 12px
-	border-top 1px solid $border
+	border-top 1px solid var(--border)
 	a
-		color $text-secondary
+		color var(--text-secondary)
 
 // =============================================================================
 // Logo
@@ -87,7 +99,7 @@ a
 .logo
 	font-size 18px
 	font-weight 600
-	color $text
+	color var(--text)
 	flex-shrink 0
 	transform scaleX(1.1)
 	transform-origin left
@@ -95,10 +107,10 @@ a
 		text-decoration none
 
 .logo-main
-	color $text
+	color var(--text)
 
 .logo-dim
-	color $text-muted
+	color var(--text-muted)
 	font-weight 400
 
 // =============================================================================
@@ -117,13 +129,13 @@ a
 	width 100%
 	padding 8px 12px
 	padding-right 32px
-	background $bg
-	border 1px solid $border
+	background var(--bg)
+	border 1px solid var(--border)
 	border-radius 3px
-	color $text
+	color var(--text)
 	font-size 14px
 	&::placeholder
-		color $text-muted
+		color var(--text-muted)
 	&:focus
 		outline none
 		border-color #999
@@ -144,7 +156,7 @@ a
 	svg
 		width 12px
 		height 12px
-		fill $text-muted
+		fill var(--text-muted)
 
 #search-overlay
 	display none
@@ -156,9 +168,9 @@ a
 		display none
 
 #hits
-	border 1px solid $border
+	border 1px solid var(--border)
 	border-radius 3px
-	background $bg
+	background var(--bg)
 	margin-bottom 32px
 	&:empty
 		display none
@@ -167,7 +179,7 @@ a
 	list-style none
 
 .ais-Hits-item
-	border-bottom 1px solid $border
+	border-bottom 1px solid var(--border)
 	&:last-child
 		border-bottom none
 
@@ -179,18 +191,18 @@ a
 	display flex
 	gap 12px
 	padding 10px 12px
-	color $text
+	color var(--text)
 	text-decoration none
 	align-items center
 	&:hover
-		background $bg-alt
+		background var(--bg-alt)
 		text-decoration none
 
 .hit-art
 	flex-shrink 0
 	width 60px
 	height 60px
-	background-color $bg-alt
+	background-color var(--bg-alt)
 	background-size cover, 40%
 	background-position center
 	background-repeat no-repeat
@@ -211,23 +223,23 @@ a
 	text-overflow ellipsis
 
 .hit-artist
-	color $text-secondary
+	color var(--text-secondary)
 	font-size 13px
 	white-space nowrap
 	overflow hidden
 	text-overflow ellipsis
 
 .hit-year
-	color $text-muted
+	color var(--text-muted)
 	font-size 12px
 
 .year
-	color $text-muted
+	color var(--text-muted)
 
 .no-results
 	text-align center
 	padding 40px 16px
-	color $text-secondary
+	color var(--text-secondary)
 
 // =============================================================================
 // Home Page
@@ -239,12 +251,12 @@ a
 	h1
 		font-size 32px
 		font-weight 500
-		color $text-secondary
+		color var(--text-secondary)
 		margin-bottom 8px
 
 .intro-text
 	font-size 15px
-	color $text-muted
+	color var(--text-muted)
 	max-width 560px
 	margin 0 auto
 	line-height 1.6
@@ -258,7 +270,7 @@ a
 	gap 20px
 	margin-bottom 24px
 	padding-bottom 24px
-	border-bottom 1px solid $border
+	border-bottom 1px solid var(--border)
 
 .recording-art-link
 	flex-shrink 0
@@ -268,7 +280,7 @@ a
 	flex-shrink 0
 	width 160px
 	height 160px
-	background-color $bg-alt
+	background-color var(--bg-alt)
 	background-size cover, 40%
 	background-position center
 	background-repeat no-repeat
@@ -285,11 +297,11 @@ a
 			color inherit
 	.artist
 		font-size 16px
-		color $text-secondary
+		color var(--text-secondary)
 		a
 			color inherit
 	.release
-		color $text-muted
+		color var(--text-muted)
 		font-size 14px
 		margin-top 4px
 		a
@@ -312,7 +324,7 @@ a
 .contribute
 	margin-top 24px
 	font-size 13px
-	color $text-muted
+	color var(--text-muted)
 
 // =============================================================================
 // Links
@@ -323,22 +335,24 @@ a
 	align-items center
 	gap 5px
 	padding 5px 10px
-	background $bg-alt
-	border 1px solid $border
+	background var(--bg-alt)
+	border 1px solid var(--border)
 	border-radius 3px
 	font-size 12px
-	color $text-secondary
+	color var(--text-secondary)
 	text-decoration none
 	&:hover
-		background $border
+		background var(--border)
 		text-decoration none
-		color $text
+		color var(--text)
 
 .link-icon
 	width 14px
 	height 14px
 	opacity 0.7
 	flex-shrink 0
+	@media (prefers-color-scheme: dark)
+		filter invert(1)
 
 // =============================================================================
 // Artist Page
@@ -349,13 +363,13 @@ a
 	gap 20px
 	margin-bottom 24px
 	padding-bottom 24px
-	border-bottom 1px solid $border
+	border-bottom 1px solid var(--border)
 
 .artist-image
 	flex-shrink 0
 	width 160px
 	height 160px
-	background-color $bg-alt
+	background-color var(--bg-alt)
 	background-size cover
 	background-position center
 	border-radius 50%
@@ -369,7 +383,7 @@ a
 		margin-bottom 4px
 	.artist-meta
 		font-size 13px
-		color $text-muted
+		color var(--text-muted)
 
 .artist-links
 	display flex
@@ -394,15 +408,15 @@ a
 		margin-bottom 4px
 	.section-desc
 		font-size 13px
-		color $text-muted
+		color var(--text-muted)
 		margin-bottom 8px
 
 .sample-list
-	border 1px solid $border
+	border 1px solid var(--border)
 	border-radius 3px
-	background $bg
+	background var(--bg)
 	.hit
-		border-bottom 1px solid $border
+		border-bottom 1px solid var(--border)
 		&:last-child
 			border-bottom none
 
@@ -411,7 +425,7 @@ a
 	align-items center
 	gap 12px
 	padding 6px 12px
-	border-bottom 1px solid $border
+	border-bottom 1px solid var(--border)
 	&:last-child
 		border-bottom none
 
@@ -423,10 +437,10 @@ a.sample-item
 	min-width 0
 	padding 6px 8px
 	border-radius 4px
-	color $text
+	color var(--text)
 	text-decoration none
 	&:hover
-		background $bg-alt
+		background var(--bg-alt)
 		text-decoration none
 
 .sample-item-info
@@ -441,15 +455,15 @@ a.sample-item
 		text-overflow ellipsis
 
 .sample-arrow
-	color $text-muted
+	color var(--text-muted)
 	font-size 18px
 	flex-shrink 0
 
 .no-samples
 	text-align center
 	padding 32px 16px
-	color $text-secondary
-	border 1px solid $border
+	color var(--text-secondary)
+	border 1px solid var(--border)
 	border-radius 3px
 
 // =============================================================================
@@ -464,7 +478,7 @@ a.sample-item
 		font-weight 600
 		margin-bottom 12px
 	p
-		color $text-secondary
+		color var(--text-secondary)
 		font-size 15px
 		margin-bottom 24px
 

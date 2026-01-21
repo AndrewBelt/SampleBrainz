@@ -8,6 +8,7 @@ scratch
 *.log
 
 /pgdata
+/manticore_data
 /dumps
 /docs
 /cache

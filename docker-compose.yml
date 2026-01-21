@@ -10,3 +10,18 @@ services:
     volumes:
       - ./pgdata:/var/lib/postgresql/data
     mem_limit: 8g
+
+  manticore:
+    image: manticoresearch/manticore:15.1.0
+    command: searchd --nodetach --no-buddy
+    ports:
+      - "9306:9306"   # MySQL protocol
+      - "9308:9308"   # HTTP API
+    volumes:
+      - ./manticore_data:/var/lib/manticore
+    ulimits:
+      nproc: 65535
+      nofile:
+        soft: 65535
+        hard: 65535
+    mem_limit: 4g
