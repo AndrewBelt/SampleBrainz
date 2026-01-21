@@ -2,7 +2,7 @@ services:
   postgres:
     image: postgres:17
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: musicbrainz
       POSTGRES_PASSWORD: musicbrainz
@@ -15,8 +15,8 @@ services:
     image: manticoresearch/manticore:15.1.0
     command: searchd --nodetach --no-buddy
     ports:
-      - "9306:9306"   # MySQL protocol
-      - "9308:9308"   # HTTP API
+      - "127.0.0.1:9306:9306"   # MySQL protocol
+      - "127.0.0.1:9308:9308"   # HTTP API
     volumes:
       - ./manticore_data:/var/lib/manticore
     ulimits:
