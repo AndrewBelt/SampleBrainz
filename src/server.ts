@@ -621,7 +621,7 @@ app.get("/api/search", async (c) => {
 		const manticoreRes = await fetch(`${MANTICORE_URL}/sql?mode=raw`, {
 			method: "POST",
 			headers: { "Content-Type": "text/plain" },
-			body: `SELECT mbid, recording_name, artist_name, listens, sqrt(listens+1)*weight() as score FROM recordings WHERE MATCH('${escaped}') ORDER BY score DESC LIMIT 30 OPTION ranker=bm25`,
+			body: `SELECT mbid, recording_name, artist_name, listens, sqrt(listens+1)*weight() as score FROM recordings WHERE MATCH('${escaped}') ORDER BY score DESC LIMIT 30 OPTION ranker=bm25, field_weights=(recording_name=10, artist_name=15, artist_aliases=1)`,
 		})
 
 		if (!manticoreRes.ok) {
