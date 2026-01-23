@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -eo pipefail
 cd "$(dirname "$0")/.."
 
 MBDUMP_DIR="dumps/mbdump/mbdump"
@@ -30,7 +30,6 @@ DERIVED_TABLES=(
 echo "Creating extensions and staging schema..."
 ./scripts/psql.sh <<'SQL'
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
 DROP SCHEMA IF EXISTS musicbrainz_new CASCADE;
 CREATE SCHEMA musicbrainz_new;
 SQL

@@ -26,6 +26,20 @@ pool.on("connect", (client) => {
 	client.query("SET jit = off")  // JIT can cause slow query times with complex queries
 })
 
+// Cached relation count (computed at startup)
+let cachedRelationCount = 0
+async function loadRelationCount() {
+	const result = await pool.query(`
+		SELECT COUNT(*) as count
+		FROM musicbrainz.l_recording_recording lrr
+		JOIN musicbrainz.link l ON l.id = lrr.link
+		WHERE l.link_type IN (231, 232, 227, 230, 1239, 226, 1238)
+	`)
+	cachedRelationCount = parseInt(result.rows[0].count)
+	console.log(`Loaded relation count: ${cachedRelationCount.toLocaleString()}`)
+}
+loadRelationCount()
+
 // --- Helpers ---
 function render(template: string, locals: Record<string, unknown> = {}): string {
 	return pug.renderFile(`src/views/${template}.pug`, locals)
@@ -185,15 +199,7 @@ app.get("/cover/:mbid", async (c) => {
 // Home page
 app.get("/", async (c) => {
 	try {
-		// Get sample count and recent samples in parallel
-		const [countResult, recentResult] = await Promise.all([
-			pool.query(`
-				SELECT COUNT(*) as count
-				FROM musicbrainz.l_recording_recording lrr
-				JOIN musicbrainz.link l ON l.id = lrr.link
-				WHERE l.link_type IN (69, 231)
-			`),
-			pool.query(`
+		const recentResult = await pool.query(`
 			WITH sample_pairs AS (
 				SELECT
 					r1.gid as sampler_gid, r1.name as sampler_title, ac1.name as sampler_artist,
@@ -224,15 +230,12 @@ app.get("/", async (c) => {
 			LEFT JOIN musicbrainz.release rel2 ON rel2.gid = c2.release_mbid
 			LEFT JOIN musicbrainz.release_group rg2 ON rg2.id = rel2.release_group
 			LEFT JOIN musicbrainz.release_group_meta rgm2 ON rgm2.id = rg2.id
-		`, [MIN_LISTEN_COUNT]),
-		])
-
-		const sampleCount = parseInt(countResult.rows[0].count)
+		`, [MIN_LISTEN_COUNT])
 
 		return c.html(render("home", {
 			title: null,
 			canonicalUrl: "https://samplebrainz.org/",
-			sampleCount,
+			relationCount: cachedRelationCount,
 			recentSamples: recentResult.rows,
 		}))
 	} catch (err) {
@@ -240,7 +243,7 @@ app.get("/", async (c) => {
 		return c.html(render("home", {
 			title: null,
 			canonicalUrl: "https://samplebrainz.org/",
-			sampleCount: 0,
+			relationCount: cachedRelationCount,
 			recentSamples: [],
 		}))
 	}

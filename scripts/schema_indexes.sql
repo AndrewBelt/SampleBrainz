@@ -15,6 +15,9 @@ CREATE INDEX idx_artist_alias_artist ON artist_alias (artist);
 
 CREATE INDEX idx_l_recording_recording_entity0 ON l_recording_recording (entity0);
 CREATE INDEX idx_l_recording_recording_entity1 ON l_recording_recording (entity1);
+CREATE INDEX idx_l_recording_recording_entity0_link ON l_recording_recording (entity0, link);
+CREATE INDEX idx_l_recording_recording_entity1_link ON l_recording_recording (entity1, link);
+CREATE INDEX idx_l_recording_recording_last_updated ON l_recording_recording (last_updated);
 CREATE INDEX idx_link_link_type ON link (link_type);
 
 CREATE INDEX idx_url_gid ON url (gid);

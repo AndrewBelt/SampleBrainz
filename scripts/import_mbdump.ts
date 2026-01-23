@@ -3,8 +3,11 @@
  *
  * Reads directly from tar.bz2 files without extracting to disk.
  *
- * Usage: bun scripts/import_mbdump.ts dumps/mbdump.tar.bz2 dumps/mbdump-derived.tar.bz2
+ * Usage: bun scripts/import_mbdump.ts
  */
+
+const MBDUMP_PATH = "dumps/mbdump.tar.bz2"
+const MBDUMP_DERIVED_PATH = "dumps/mbdump-derived.tar.bz2"
 
 import {Pool} from "pg"
 import {createReadStream, readFileSync} from "fs"
@@ -43,8 +46,8 @@ const pool = new Pool({
 	password: process.env.POSTGRES_PASSWORD || "musicbrainz",
 })
 
-async function execSQL(sql: string): Promise<void> {
-	await pool.query(sql)
+function readSQL(path: string): string {
+	return readFileSync(path, "utf-8").replace(/^\\.*$/gm, "")
 }
 
 async function importTable(table: string, stream: Readable, size: number): Promise<void> {
@@ -135,45 +138,33 @@ async function importTar(tarPath: string, tables: string[]): Promise<void> {
 }
 
 async function main() {
-	const args = process.argv.slice(2)
-
-	if (args.length < 2) {
-		console.log("Usage: bun scripts/import_mbdump.ts <mbdump.tar.bz2> <mbdump-derived.tar.bz2>")
-		process.exit(1)
-	}
-
-	const [mbdumpPath, derivedPath] = args
-
 	console.log("Creating extensions and staging schema...")
-	await execSQL(`
+	await pool.query(`
 		CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-		CREATE EXTENSION IF NOT EXISTS pg_trgm;
 		DROP SCHEMA IF EXISTS musicbrainz_new CASCADE;
 		CREATE SCHEMA musicbrainz_new;
 	`)
 
 	console.log("Creating tables...")
-	const schemaSql = readFileSync("scripts/schema_tables.sql", "utf-8")
-	await execSQL(`SET search_path TO musicbrainz_new; ${schemaSql}`)
+	await pool.query(`SET search_path TO musicbrainz_new; ${readSQL("scripts/schema_tables.sql")}`)
 
 	console.log("\nImporting from mbdump...")
-	await importTar(mbdumpPath, TABLES)
+	await importTar(MBDUMP_PATH, TABLES)
 
 	console.log("\nImporting from mbdump-derived...")
-	await importTar(derivedPath, DERIVED_TABLES)
+	await importTar(MBDUMP_DERIVED_PATH, DERIVED_TABLES)
 
 	console.log("\nCreating indexes...")
-	const indexSql = readFileSync("scripts/schema_indexes.sql", "utf-8")
-	await execSQL(`SET search_path TO musicbrainz_new; ${indexSql}`)
+	await pool.query(`SET search_path TO musicbrainz_new; ${readSQL("scripts/schema_indexes.sql")}`)
 
 	console.log("\nSwapping schemas...")
-	await execSQL("DROP SCHEMA IF EXISTS musicbrainz_old CASCADE")
+	await pool.query("DROP SCHEMA IF EXISTS musicbrainz_old CASCADE")
 	try {
-		await execSQL("ALTER SCHEMA musicbrainz RENAME TO musicbrainz_old")
+		await pool.query("ALTER SCHEMA musicbrainz RENAME TO musicbrainz_old")
 	} catch (e) {
 		// Schema might not exist on first run
 	}
-	await execSQL("ALTER SCHEMA musicbrainz_new RENAME TO musicbrainz")
+	await pool.query("ALTER SCHEMA musicbrainz_new RENAME TO musicbrainz")
 
 	console.log("\nVerification...")
 	const result = await pool.query(`
@@ -189,7 +180,7 @@ async function main() {
 	console.table(result.rows)
 
 	console.log("Cleanup...")
-	await execSQL("DROP SCHEMA IF EXISTS musicbrainz_old CASCADE")
+	await pool.query("DROP SCHEMA IF EXISTS musicbrainz_old CASCADE")
 
 	await pool.end()
 	console.log("Done.")
