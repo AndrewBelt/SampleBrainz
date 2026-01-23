@@ -29,9 +29,7 @@ block content
 							span= link.name
 
 
-		- const samples = relations.filter(r => r.direction === 'forward')
-		- const sampledBy = relations.filter(r => r.direction === 'backward')
-
+		//- Samples section
 		if samples.length > 0
 			section.sample-section
 				h2 Samples
@@ -41,9 +39,32 @@ block content
 
 		if sampledBy.length > 0
 			section.sample-section
-				h2 Sampled By
+				h2 Sampled by
 				.sample-list
 					each rel in sampledBy
+						+songItem(rel.target_id, rel.release_group_mbid, rel.target_title, rel.target_artist, rel.year)
+
+		//- Remixes section
+		if remixOf.length > 0
+			section.sample-section
+				h2 Remix of
+				.sample-list
+					each rel in remixOf
+						+songItem(rel.target_id, rel.release_group_mbid, rel.target_title, rel.target_artist, rel.year)
+
+		if remixes.length > 0
+			section.sample-section
+				h2 Remixes
+				.sample-list
+					each rel in remixes
+						+songItem(rel.target_id, rel.release_group_mbid, rel.target_title, rel.target_artist, rel.year)
+
+		//- Other versions section
+		if versions.length > 0
+			section.sample-section
+				h2 Other versions
+				.sample-list
+					each rel in versions
 						+songItem(rel.target_id, rel.release_group_mbid, rel.target_title, rel.target_artist, rel.year)
 
 		p.contribute Know a sample? #[a(href=`https://musicbrainz.org/recording/${recording.id}/edit` target="_blank") Add it on MusicBrainz]

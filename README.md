@@ -1,6 +1,7 @@
 
 # [SampleBrainz](https://samplebrainz.com/)
 
+Browse music sample connections from the [MusicBrainz](https://musicbrainz.org/) open database.
 
 ## License
 

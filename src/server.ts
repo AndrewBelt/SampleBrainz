@@ -185,8 +185,15 @@ app.get("/cover/:mbid", async (c) => {
 // Home page
 app.get("/", async (c) => {
 	try {
-		// Use CTE to batch album lookups for better performance
-		const recentResult = await pool.query(`
+		// Get sample count and recent samples in parallel
+		const [countResult, recentResult] = await Promise.all([
+			pool.query(`
+				SELECT COUNT(*) as count
+				FROM musicbrainz.l_recording_recording lrr
+				JOIN musicbrainz.link l ON l.id = lrr.link
+				WHERE l.link_type IN (69, 231)
+			`),
+			pool.query(`
 			WITH sample_pairs AS (
 				SELECT
 					r1.gid as sampler_gid, r1.name as sampler_title, ac1.name as sampler_artist,
@@ -217,11 +224,15 @@ app.get("/", async (c) => {
 			LEFT JOIN musicbrainz.release rel2 ON rel2.gid = c2.release_mbid
 			LEFT JOIN musicbrainz.release_group rg2 ON rg2.id = rel2.release_group
 			LEFT JOIN musicbrainz.release_group_meta rgm2 ON rgm2.id = rg2.id
-		`, [MIN_LISTEN_COUNT])
+		`, [MIN_LISTEN_COUNT]),
+		])
+
+		const sampleCount = parseInt(countResult.rows[0].count)
 
 		return c.html(render("home", {
 			title: null,
 			canonicalUrl: "https://samplebrainz.org/",
+			sampleCount,
 			recentSamples: recentResult.rows,
 		}))
 	} catch (err) {
@@ -229,6 +240,7 @@ app.get("/", async (c) => {
 		return c.html(render("home", {
 			title: null,
 			canonicalUrl: "https://samplebrainz.org/",
+			sampleCount: 0,
 			recentSamples: [],
 		}))
 	}
@@ -292,56 +304,95 @@ app.get("/recording/:id", async (c) => {
 			}
 		}
 
-		// Get sampling relationships with canonical release for each recording
+		// Get all recording relationships: samples, remixes, versions
 		const relationsResult = await pool.query(`
-			SELECT
-				r2.gid as target_id,
-				r2.name as target_title,
-				ac.name as target_artist,
-				rg.gid as release_group_mbid,
-				rgm.first_release_date_year as year,
-				'forward' as direction,
-				COALESCE(rl.listens, 0) as listens
-			FROM musicbrainz.l_recording_recording lrr
-			JOIN musicbrainz.link l ON l.id = lrr.link
-			JOIN musicbrainz.link_type lt ON lt.id = l.link_type
-			JOIN musicbrainz.recording r1 ON r1.id = lrr.entity0
-			JOIN musicbrainz.recording r2 ON r2.id = lrr.entity1
-			JOIN musicbrainz.artist_credit ac ON ac.id = r2.artist_credit
-			LEFT JOIN canonical_recording c ON c.recording_mbid = r2.gid
-			LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
-			LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
-			LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rel.release_group
-			LEFT JOIN recording_listens rl ON rl.recording_mbid = r2.gid
-			WHERE r1.gid = $1 AND lt.name = 'samples material'
+			WITH recording_relations AS (
+				-- Step 1: Gather all related recordings in both directions
+				-- Forward: this recording relates to others (e.g., "this samples X")
+				-- Backward: others relate to this (e.g., "X samples this")
+				--
+				-- Link types grouped into categories:
+				--   samples: 231=samples material, 232=mashes up, 227=DJ-mix
+				--   remixes: 230=remix
+				--   versions: 1239=instrumental, 226=karaoke, 1238=a cappella
 
-			UNION ALL
+				SELECT
+					CASE
+						WHEN l.link_type IN (231, 232, 227) THEN 'samples'
+						WHEN l.link_type = 230 THEN 'remixes'
+						WHEN l.link_type IN (1239, 226, 1238) THEN 'versions'
+					END as category,
+					'forward' as direction,
+					r2.gid as target_id,
+					r2.name as target_title,
+					ac.name as target_artist
+				FROM musicbrainz.l_recording_recording lrr
+				JOIN musicbrainz.link l ON l.id = lrr.link
+				JOIN musicbrainz.recording r1 ON r1.id = lrr.entity0
+				JOIN musicbrainz.recording r2 ON r2.id = lrr.entity1
+				JOIN musicbrainz.artist_credit ac ON ac.id = r2.artist_credit
+				WHERE r1.gid = $1
+				  AND l.link_type IN (231, 232, 227, 230, 1239, 226, 1238)
 
-			SELECT
-				r2.gid as target_id,
-				r2.name as target_title,
-				ac.name as target_artist,
-				rg.gid as release_group_mbid,
-				rgm.first_release_date_year as year,
-				'backward' as direction,
-				COALESCE(rl.listens, 0) as listens
-			FROM musicbrainz.l_recording_recording lrr
-			JOIN musicbrainz.link l ON l.id = lrr.link
-			JOIN musicbrainz.link_type lt ON lt.id = l.link_type
-			JOIN musicbrainz.recording r1 ON r1.id = lrr.entity1
-			JOIN musicbrainz.recording r2 ON r2.id = lrr.entity0
-			JOIN musicbrainz.artist_credit ac ON ac.id = r2.artist_credit
-			LEFT JOIN canonical_recording c ON c.recording_mbid = r2.gid
-			LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
-			LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
-			LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rel.release_group
-			LEFT JOIN recording_listens rl ON rl.recording_mbid = r2.gid
-			WHERE r1.gid = $1 AND lt.name = 'samples material'
+				UNION ALL
 
-			ORDER BY direction, listens DESC
+				SELECT
+					CASE
+						WHEN l.link_type IN (231, 232, 227) THEN 'samples'
+						WHEN l.link_type = 230 THEN 'remixes'
+						WHEN l.link_type IN (1239, 226, 1238) THEN 'versions'
+					END as category,
+					'backward' as direction,
+					r2.gid as target_id,
+					r2.name as target_title,
+					ac.name as target_artist
+				FROM musicbrainz.l_recording_recording lrr
+				JOIN musicbrainz.link l ON l.id = lrr.link
+				JOIN musicbrainz.recording r1 ON r1.id = lrr.entity1
+				JOIN musicbrainz.recording r2 ON r2.id = lrr.entity0
+				JOIN musicbrainz.artist_credit ac ON ac.id = r2.artist_credit
+				WHERE r1.gid = $1
+				  AND l.link_type IN (231, 232, 227, 230, 1239, 226, 1238)
+			),
+			with_metadata AS (
+				-- Step 2: Join release/listen metadata for album art and sorting
+				SELECT rr.*,
+					rg.gid as release_group_mbid,
+					rgm.first_release_date_year as year,
+					COALESCE(rl.listens, 0) as listens
+				FROM recording_relations rr
+				LEFT JOIN canonical_recording c ON c.recording_mbid = rr.target_id
+				LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
+				LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
+				LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rel.release_group
+				LEFT JOIN recording_listens rl ON rl.recording_mbid = rr.target_id
+			),
+			deduplicated AS (
+				-- Step 3: Deduplicate by title+artist to handle MusicBrainz data quality issues
+				-- (multiple orphaned recordings with identical names)
+				-- Prefer recordings with a release, then by listen count
+				SELECT DISTINCT ON (category, direction, target_title, target_artist)
+					category, direction, target_id, target_title, target_artist,
+					release_group_mbid, year, listens
+				FROM with_metadata
+				ORDER BY category, direction, target_title, target_artist,
+					release_group_mbid NULLS LAST, listens DESC
+			)
+			-- Step 4: Final output sorted by category, direction, then popularity
+			SELECT category, direction, target_id, target_title, target_artist,
+				release_group_mbid, year, listens
+			FROM deduplicated
+			ORDER BY category, direction, listens DESC
 		`, [id])
 
 		const relations = relationsResult.rows
+
+		// Categorize relations
+		const samples = relations.filter((r: any) => r.category === 'samples' && r.direction === 'forward')
+		const sampledBy = relations.filter((r: any) => r.category === 'samples' && r.direction === 'backward')
+		const remixOf = relations.filter((r: any) => r.category === 'remixes' && r.direction === 'forward')
+		const remixes = relations.filter((r: any) => r.category === 'remixes' && r.direction === 'backward')
+		const versions = relations.filter((r: any) => r.category === 'versions')
 
 		// Get external URLs (YouTube, Spotify, etc.)
 		const urlsResult = await pool.query(`
@@ -366,8 +417,6 @@ app.get("/recording/:id", async (c) => {
 		]
 
 		// SEO metadata
-		const samples = relations.filter((r: any) => r.direction === 'forward')
-		const sampledBy = relations.filter((r: any) => r.direction === 'backward')
 		let description = `"${recording.name}" by ${recording.artist_name}`
 		if (samples.length > 0 && sampledBy.length > 0) {
 			description += ` samples ${samples.length} song${samples.length > 1 ? 's' : ''} and is sampled by ${sampledBy.length} song${sampledBy.length > 1 ? 's' : ''}.`
@@ -426,7 +475,11 @@ app.get("/recording/:id", async (c) => {
 			},
 			release,
 			listens,
-			relations,
+			samples,
+			sampledBy,
+			remixOf,
+			remixes,
+			versions,
 			links,
 		}))
 	} catch (err) {
@@ -650,7 +703,7 @@ app.get("/api/search", async (c) => {
 		const releaseMap = new Map(releaseResult.rows.map((r: any) => [r.id, r]))
 
 		// Combine Manticore results with PostgreSQL release info
-		const hits = searchResults.map((r: any) => {
+		const allHits = searchResults.map((r: any) => {
 			const release = releaseMap.get(r.mbid) || {}
 			return {
 				id: r.mbid,
@@ -660,6 +713,16 @@ app.get("/api/search", async (c) => {
 				release_group_mbid: release.release_group_mbid || null,
 				year: release.year || null,
 			}
+		})
+
+		// Deduplicate by (recording_name, artist_name) to handle MusicBrainz data quality issues
+		// Results are already sorted by score, so we keep the first (best) match
+		const seen = new Set<string>()
+		const hits = allHits.filter((hit: any) => {
+			const key = `${hit.recording_name}\0${hit.artist_name}`
+			if (seen.has(key)) return false
+			seen.add(key)
+			return true
 		})
 
 		return c.json({
