@@ -9,7 +9,7 @@ import {join} from "path"
 const PORT = parseInt(process.env.PORT || "3000")
 const FANART_API_KEY = process.env.FANART_API_KEY || ""
 const MANTICORE_URL = process.env.MANTICORE_URL || "http://localhost:9308"
-const MIN_LISTEN_COUNT = 100
+const MIN_LISTEN_COUNT = 1000
 const COVER_CACHE_DIR = "cache/covers"
 const COVER_CACHE_MAX_AGE = 30 * 24 * 60 * 60 // 30 days in seconds
 
@@ -36,13 +36,12 @@ async function loadRelationCount() {
 		WHERE l.link_type IN (231, 232, 227, 230, 1239, 226, 1238)
 	`)
 	cachedRelationCount = parseInt(result.rows[0].count)
-	console.log(`Loaded relation count: ${cachedRelationCount.toLocaleString()}`)
 }
 loadRelationCount()
 
 // --- Helpers ---
 function render(template: string, locals: Record<string, unknown> = {}): string {
-	return pug.renderFile(`src/views/${template}.pug`, locals)
+	return pug.renderFile(`src/views/${template}.pug`, { ...locals, cache: true })
 }
 
 // Service definitions: id -> display name
@@ -211,8 +210,6 @@ app.get("/", async (c) => {
 				JOIN musicbrainz.artist_credit ac1 ON ac1.id = r1.artist_credit
 				JOIN musicbrainz.artist_credit ac2 ON ac2.id = r2.artist_credit
 				JOIN recording_listens rl1 ON rl1.recording_mbid = r1.gid AND rl1.listens >= $1
-				JOIN recording_listens rl2 ON rl2.recording_mbid = r2.gid AND rl2.listens >= $1
-				WHERE lrr.last_updated > NOW() - INTERVAL '90 days'
 				ORDER BY RANDOM()
 				LIMIT 20
 			)

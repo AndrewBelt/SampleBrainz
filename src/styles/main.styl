@@ -113,21 +113,16 @@ a
 	font-weight 400
 
 // =============================================================================
-// Search (InstantSearch)
+// Search
 // =============================================================================
 
 #searchbox
 	flex 1
 	max-width 400px
 
-.ais-SearchBox-form
-	display flex
-	position relative
-
-.ais-SearchBox-input
+.search-input
 	width 100%
 	padding 8px 12px
-	padding-right 32px
 	background var(--bg)
 	border 1px solid var(--border)
 	border-radius 3px
@@ -138,24 +133,6 @@ a
 	&:focus
 		outline none
 		border-color #999
-
-.ais-SearchBox-submit,
-.ais-SearchBox-loadingIndicator
-	display none
-
-.ais-SearchBox-reset
-	position absolute
-	right 8px
-	top 50%
-	transform translateY(-50%)
-	background none
-	border none
-	padding 2px
-	cursor pointer
-	svg
-		width 12px
-		height 12px
-		fill var(--text-muted)
 
 #search-overlay
 	display none
@@ -173,14 +150,6 @@ a
 	margin-bottom 32px
 	&:empty
 		display none
-
-.ais-Hits-list
-	list-style none
-
-.ais-Hits-item
-	border-bottom 1px solid var(--border)
-	&:last-child
-		border-bottom none
 
 // =============================================================================
 // Hit (search result / song item)

@@ -8,10 +8,7 @@
 		"start": "bun src/server.ts"
 	},
 	"dependencies": {
-		"csv-parse": "^6.1.0",
 		"hono": "^4.6.0",
-		"instantsearch.css": "^8.9.0",
-		"instantsearch.js": "^4.75.0",
 		"pg": "^8.17.1",
 		"pg-copy-streams": "^7.0.0",
 		"pug": "^3.0.3",
@@ -25,6 +22,7 @@
 		"@types/pug": "^2.0.10",
 		"@types/tar-stream": "^3.1.4",
 		"@types/unbzip2-stream": "^1.4.3",
-		"stylus": "^0.64.0"
+		"stylus": "^0.64.0",
+		"zstd-napi": "^0.0.12"
 	}
 }
