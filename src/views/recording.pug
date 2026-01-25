@@ -22,17 +22,25 @@ block content
 						if release.year
 							span.year= ' (' + release.year + ')'
 				span.debug-listens= listens + ' listens'
-				.recording-links
-					each link in links
-						a.link-item(href=link.url target="_blank" rel="noopener")
-							img.link-icon(src=`/icons/${link.id}.svg` alt="")
-							span= link.name
+			if youtubeVideoId
+				.recording-video
+					iframe(
+						src=`https://www.youtube.com/embed/${youtubeVideoId}?modestbranding=1&rel=0&iv_load_policy=3`
+						frameborder="0"
+						allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+						allowfullscreen
+					)
+		.recording-links
+			each link in links
+				a.link-item(href=link.url target="_blank" rel="noopener")
+					img.link-icon(src=`/icons/${link.id}.svg` alt="")
+					span= link.name
 
 
 		if samples.length > 0
 			section.sample-section
 				h2 Samples
-				p.section-desc #{recording.title} contains samples from these recordings
+				p.section-desc #{recording.title} contains samples from these songs
 				.sample-list
 					each rel in samples
 						+songItem(rel.target_id, rel.release_group_mbid, rel.target_title, rel.target_artist, rel.year)

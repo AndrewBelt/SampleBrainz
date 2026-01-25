@@ -23,12 +23,21 @@ const pool = new Pool({
 
 // Configure each new connection
 pool.on("connect", (client) => {
-	client.query("SET jit = off; SET statement_timeout = '2s'")
+	client.query("SET jit = off")
 })
 
-// Cached relation count (computed at startup)
+// Startup initialization
 let cachedRelationCount = 0
-async function loadRelationCount() {
+async function init() {
+	// Create cache tables if they don't exist
+	await pool.query(`
+		CREATE TABLE IF NOT EXISTS recording_youtube_cache (
+			recording_mbid UUID PRIMARY KEY,
+			video_id VARCHAR(11)
+		)
+	`)
+
+	// Load relation count
 	const result = await pool.query(`
 		SELECT COUNT(*) as count
 		FROM musicbrainz.l_recording_recording lrr
@@ -37,7 +46,7 @@ async function loadRelationCount() {
 	`)
 	cachedRelationCount = parseInt(result.rows[0].count)
 }
-loadRelationCount()
+init()
 
 // --- Helpers ---
 function render(template: string, locals: Record<string, unknown> = {}): string {
@@ -116,6 +125,52 @@ function mapUrlsByService(rows: { url: string }[]): Map<string, string> {
 		if (id && !map.has(id)) map.set(id, row.url)
 	}
 	return map
+}
+
+// Search YouTube Music and return the first video ID (cached in database)
+async function searchYouTubeMusic(recordingMbid: string, artist: string, title: string): Promise<string | null> {
+	// Check cache
+	const cacheResult = await pool.query(
+		`SELECT video_id FROM recording_youtube_cache WHERE recording_mbid = $1`,
+		[recordingMbid]
+	)
+	if (cacheResult.rows.length > 0) {
+		return cacheResult.rows[0].video_id || null
+	}
+
+	// Search YouTube Music via internal API
+	try {
+		const res = await fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+				'Origin': 'https://music.youtube.com',
+			},
+			body: JSON.stringify({
+				context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20240101.01.00' } },
+				query: `${artist} ${title}`,
+			}),
+			signal: AbortSignal.timeout(5000),
+		})
+		if (!res.ok) return null
+
+		const json = await res.text()
+		// Extract first videoId from response
+		const match = json.match(/"videoId":"([A-Za-z0-9_-]{11})"/)
+		const videoId = match?.[1] || null
+
+		// Cache result (even if null, to avoid repeated lookups)
+		pool.query(
+			`INSERT INTO recording_youtube_cache (recording_mbid, video_id) VALUES ($1, $2)
+			 ON CONFLICT (recording_mbid) DO UPDATE SET video_id = $2`,
+			[recordingMbid, videoId]
+		)
+
+		return videoId
+	} catch {
+		return null
+	}
 }
 
 function generateSearchLinks(artist: string, title: string): ServiceLink[] {
@@ -412,6 +467,21 @@ app.get("/recording/:id", async (c) => {
 
 		// Generate links, replacing with existing URLs where available
 		const existingUrlMap = mapUrlsByService(urlsResult.rows)
+
+		// Get YouTube video ID (from MusicBrainz URL or via YouTube Music search)
+		let youtubeVideoId: string | null = null
+		const existingYoutubeUrl = existingUrlMap.get('youtube')
+		if (existingYoutubeUrl) {
+			const match = existingYoutubeUrl.match(/(?:v=|youtu\.be\/)([A-Za-z0-9_-]{11})/)
+			youtubeVideoId = match?.[1] || null
+		}
+		if (!youtubeVideoId) {
+			youtubeVideoId = await searchYouTubeMusic(id, recording.artist_name, recording.name)
+			if (youtubeVideoId) {
+				existingUrlMap.set('youtube', `https://www.youtube.com/watch?v=${youtubeVideoId}`)
+			}
+		}
+
 		const links = [
 			{ id: 'musicbrainz', name: 'MusicBrainz', url: `https://musicbrainz.org/recording/${id}` },
 			...generateSearchLinks(recording.artist_name, recording.name).map(l => ({
@@ -485,6 +555,7 @@ app.get("/recording/:id", async (c) => {
 			remixes,
 			versions,
 			links,
+			youtubeVideoId,
 		}))
 	} catch (err) {
 		console.error("Recording page error:", err)
