@@ -6,9 +6,9 @@ block content
 		header.recording-header
 			if release && release.release_group_mbid
 				a.recording-art-link(href=`https://coverartarchive.org/release-group/${release.release_group_mbid}/front` target="_blank")
-					.recording-art(style=`background-image: url('/cover/${release.release_group_mbid}'), url('/placeholder.svg')`)
+					.recording-art(role="img" aria-label=`Album art for ${recording.title} by ${recording.artist_name}` style=`background-image: url('/cover/${release.release_group_mbid}'), url('/placeholder.svg')`)
 			else
-				.recording-art(style=`background-image: url(''), url('/placeholder.svg')`)
+				.recording-art(role="img" aria-label="No album art available" style=`background-image: url(''), url('/placeholder.svg')`)
 			.recording-info
 				h1= recording.title
 				p.artist

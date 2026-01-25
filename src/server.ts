@@ -7,6 +7,7 @@ import {join} from "path"
 
 // --- Config ---
 const PORT = parseInt(process.env.PORT || "3000")
+const SITE_URL = "https://samplebrainz.com"
 const FANART_API_KEY = process.env.FANART_API_KEY || ""
 const MANTICORE_URL = process.env.MANTICORE_URL || "http://localhost:9308"
 const MIN_LISTEN_COUNT = 1000
@@ -288,7 +289,7 @@ app.get("/", async (c) => {
 
 		return c.html(render("home", {
 			title: null,
-			canonicalUrl: "https://samplebrainz.org/",
+			canonicalUrl: `${SITE_URL}/`,
 			relationCount: cachedRelationCount,
 			recentSamples: recentResult.rows,
 		}))
@@ -296,7 +297,7 @@ app.get("/", async (c) => {
 		console.error("Home page error:", err)
 		return c.html(render("home", {
 			title: null,
-			canonicalUrl: "https://samplebrainz.org/",
+			canonicalUrl: `${SITE_URL}/`,
 			relationCount: cachedRelationCount,
 			recentSamples: [],
 		}))
@@ -509,12 +510,12 @@ app.get("/recording/:id", async (c) => {
 		const schema: any = {
 			"@context": "https://schema.org",
 			"@type": "MusicRecording",
-			"@id": `https://samplebrainz.org/recording/${id}`,
+			"@id": `${SITE_URL}/recording/${id}`,
 			name: recording.name,
 			byArtist: {
 				"@type": "MusicGroup",
 				name: recording.artist_name,
-				...(recording.artist_mbid && { "@id": `https://samplebrainz.org/artist/${recording.artist_mbid}` })
+				...(recording.artist_mbid && { "@id": `${SITE_URL}/artist/${recording.artist_mbid}` })
 			}
 		}
 		if (release?.release_name) {
@@ -528,7 +529,7 @@ app.get("/recording/:id", async (c) => {
 		if (samples.length > 0) {
 			schema.isBasedOn = samples.map((s: any) => ({
 				"@type": "MusicRecording",
-				"@id": `https://samplebrainz.org/recording/${s.target_id}`,
+				"@id": `${SITE_URL}/recording/${s.target_id}`,
 				name: s.target_title,
 				byArtist: { "@type": "MusicGroup", name: s.target_artist }
 			}))
@@ -537,7 +538,7 @@ app.get("/recording/:id", async (c) => {
 		return c.html(render("recording", {
 			title: `${recording.name} by ${recording.artist_name}`,
 			description,
-			canonicalUrl: `https://samplebrainz.org/recording/${id}`,
+			canonicalUrl: `${SITE_URL}/recording/${id}`,
 			ogType: "music.song",
 			ogImage,
 			schema,
@@ -701,7 +702,7 @@ app.get("/artist/:id", async (c) => {
 		const schema: any = {
 			"@context": "https://schema.org",
 			"@type": "MusicGroup",
-			"@id": `https://samplebrainz.org/artist/${id}`,
+			"@id": `${SITE_URL}/artist/${id}`,
 			name: artist.name,
 			...(fanart.imageFull && { image: fanart.imageFull }),
 			sameAs: [
@@ -713,7 +714,7 @@ app.get("/artist/:id", async (c) => {
 		return c.html(render("artist", {
 			title: artist.name,
 			description,
-			canonicalUrl: `https://samplebrainz.org/artist/${id}`,
+			canonicalUrl: `${SITE_URL}/artist/${id}`,
 			ogType: "music.musician",
 			ogImage: fanart.imageFull || fanart.image,
 			schema,
@@ -817,5 +818,6 @@ app.notFound((c) => {
 
 export default {
 	port: PORT,
+	hostname: "127.0.0.1",
 	fetch: app.fetch,
 }

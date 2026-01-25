@@ -6,9 +6,9 @@ block content
 		header.artist-header
 			if artist.image
 				a.artist-image-link(href=artist.imageFull target="_blank")
-					.artist-image(style=`background-image: url('${artist.image}')`)
+					.artist-image(role="img" aria-label=`Photo of ${artist.name}` style=`background-image: url('${artist.image}')`)
 			else
-				.artist-image(style="background-image: url('/placeholder.svg'); background-size: 40%; background-repeat: no-repeat; background-position: center;")
+				.artist-image(role="img" aria-label="No artist photo available" style="background-image: url('/placeholder.svg'); background-size: 40%; background-repeat: no-repeat; background-position: center;")
 			.artist-info
 				h1= artist.name
 				.artist-links
