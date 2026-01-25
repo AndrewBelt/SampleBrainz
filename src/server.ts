@@ -38,6 +38,32 @@ async function init() {
 		)
 	`)
 
+	// Create and refresh materialized view for homepage sample pairs
+	await pool.query(`
+		CREATE MATERIALIZED VIEW IF NOT EXISTS popular_samples AS
+		SELECT
+			r1.gid as sampler_id, r1.name as sampler_title, ac1.name as sampler_artist,
+			rg1.gid as sampler_release_group_mbid, rgm1.first_release_date_year as sampler_year,
+			r2.gid as sampled_id, r2.name as sampled_title, ac2.name as sampled_artist,
+			rg2.gid as sampled_release_group_mbid, rgm2.first_release_date_year as sampled_year
+		FROM musicbrainz.l_recording_recording lrr
+		JOIN musicbrainz.link l ON l.id = lrr.link AND l.link_type IN (69, 231)
+		JOIN musicbrainz.recording r1 ON r1.id = lrr.entity0
+		JOIN musicbrainz.recording r2 ON r2.id = lrr.entity1
+		JOIN musicbrainz.artist_credit ac1 ON ac1.id = r1.artist_credit
+		JOIN musicbrainz.artist_credit ac2 ON ac2.id = r2.artist_credit
+		JOIN recording_listens rl1 ON rl1.recording_mbid = r1.gid AND rl1.listens >= ${MIN_LISTEN_COUNT}
+		JOIN canonical_recording c1 ON c1.recording_mbid = r1.gid
+		JOIN canonical_recording c2 ON c2.recording_mbid = r2.gid
+		LEFT JOIN musicbrainz.release rel1 ON rel1.gid = c1.release_mbid
+		LEFT JOIN musicbrainz.release_group rg1 ON rg1.id = rel1.release_group
+		LEFT JOIN musicbrainz.release_group_meta rgm1 ON rgm1.id = rg1.id
+		LEFT JOIN musicbrainz.release rel2 ON rel2.gid = c2.release_mbid
+		LEFT JOIN musicbrainz.release_group rg2 ON rg2.id = rel2.release_group
+		LEFT JOIN musicbrainz.release_group_meta rgm2 ON rgm2.id = rg2.id
+	`)
+	await pool.query(`REFRESH MATERIALIZED VIEW popular_samples`)
+
 	// Load relation count
 	const result = await pool.query(`
 		SELECT COUNT(*) as count
@@ -212,9 +238,16 @@ function generateArtistLinks(artistName: string): ServiceLink[] {
 // --- App ---
 const app = new Hono()
 
-// Static files - build outputs first, then static assets
-app.use("/*", serveStatic({root: "./build/public"}))
-app.use("/*", serveStatic({root: "./public"}))
+// Static files with 10-minute cache
+const STATIC_CACHE_CONTROL = "public, max-age=600"
+app.use("/*", serveStatic({
+	root: "./build/public",
+	onFound: (_path, c) => { c.header("Cache-Control", STATIC_CACHE_CONTROL) }
+}))
+app.use("/*", serveStatic({
+	root: "./public",
+	onFound: (_path, c) => { c.header("Cache-Control", STATIC_CACHE_CONTROL) }
+}))
 
 // Cover art proxy with caching
 app.get("/cover/:mbid", async (c) => {
@@ -255,37 +288,8 @@ app.get("/cover/:mbid", async (c) => {
 app.get("/", async (c) => {
 	try {
 		const recentResult = await pool.query(`
-			WITH sample_pairs AS (
-				SELECT
-					r1.gid as sampler_gid, r1.name as sampler_title, ac1.name as sampler_artist,
-					r2.gid as sampled_gid, r2.name as sampled_title, ac2.name as sampled_artist
-				FROM musicbrainz.l_recording_recording lrr
-				JOIN musicbrainz.link l ON l.id = lrr.link AND l.link_type IN (69, 231)
-				JOIN musicbrainz.recording r1 ON r1.id = lrr.entity0
-				JOIN musicbrainz.recording r2 ON r2.id = lrr.entity1
-				JOIN musicbrainz.artist_credit ac1 ON ac1.id = r1.artist_credit
-				JOIN musicbrainz.artist_credit ac2 ON ac2.id = r2.artist_credit
-				JOIN recording_listens rl1 ON rl1.recording_mbid = r1.gid AND rl1.listens >= $1
-				JOIN canonical_recording c1 ON c1.recording_mbid = r1.gid
-				JOIN canonical_recording c2 ON c2.recording_mbid = r2.gid
-				ORDER BY RANDOM()
-				LIMIT 20
-			)
-			SELECT
-				sp.sampler_gid as sampler_id, sp.sampler_title, sp.sampler_artist,
-				rg1.gid as sampler_release_group_mbid, rgm1.first_release_date_year as sampler_year,
-				sp.sampled_gid as sampled_id, sp.sampled_title, sp.sampled_artist,
-				rg2.gid as sampled_release_group_mbid, rgm2.first_release_date_year as sampled_year
-			FROM sample_pairs sp
-			LEFT JOIN canonical_recording c1 ON c1.recording_mbid = sp.sampler_gid
-			LEFT JOIN musicbrainz.release rel1 ON rel1.gid = c1.release_mbid
-			LEFT JOIN musicbrainz.release_group rg1 ON rg1.id = rel1.release_group
-			LEFT JOIN musicbrainz.release_group_meta rgm1 ON rgm1.id = rg1.id
-			LEFT JOIN canonical_recording c2 ON c2.recording_mbid = sp.sampled_gid
-			LEFT JOIN musicbrainz.release rel2 ON rel2.gid = c2.release_mbid
-			LEFT JOIN musicbrainz.release_group rg2 ON rg2.id = rel2.release_group
-			LEFT JOIN musicbrainz.release_group_meta rgm2 ON rgm2.id = rg2.id
-		`, [MIN_LISTEN_COUNT])
+			SELECT * FROM popular_samples ORDER BY RANDOM() LIMIT 20
+		`)
 
 		return c.html(render("home", {
 			title: null,
@@ -325,47 +329,24 @@ app.get("/recording/:id", async (c) => {
 
 		const recording = recordingResult.rows[0]
 
-		// Get canonical release from lookup table
-		const releaseResult = await pool.query(`
-			SELECT c.release_mbid, rel.name as release_name, rg.gid as release_group_mbid,
-				rgm.first_release_date_year as year
-			FROM canonical_recording c
-			LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
-			LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
-			LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rel.release_group
-			WHERE c.recording_mbid = $1
-		`, [id])
-
-		let release = releaseResult.rows[0] || null
-
-		// Get listens directly (not through canonical_recording)
-		const listensResult = await pool.query(`SELECT listens FROM recording_listens WHERE recording_mbid = $1`, [id])
-		const listens = listensResult.rows[0]?.listens || 0
-
-		// Fallback: if no canonical release, find earliest official album via track/medium
-		if (!release?.release_group_mbid) {
-			const fallbackResult = await pool.query(`
-				SELECT rel.name as release_name, rg.gid as release_group_mbid,
+		// Run all independent queries in parallel
+		const [releaseResult, listensResult, relationsResult, urlsResult, youtubeSearchResult] = await Promise.all([
+			// Get canonical release from lookup table
+			pool.query(`
+				SELECT c.release_mbid, rel.name as release_name, rg.gid as release_group_mbid,
 					rgm.first_release_date_year as year
-				FROM musicbrainz.recording r
-				JOIN musicbrainz.track t ON t.recording = r.id
-				JOIN musicbrainz.medium m ON m.id = t.medium
-				JOIN musicbrainz.release rel ON rel.id = m.release
-				JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
-				LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rg.id
-				WHERE r.gid = $1
-				  AND (rel.status IS NULL OR rel.status = 1)  -- Official or unknown
-				  AND (rg.type IS NULL OR rg.type = 1)        -- Album or unknown
-				ORDER BY rgm.first_release_date_year ASC NULLS LAST
-				LIMIT 1
-			`, [id])
-			if (fallbackResult.rows.length > 0) {
-				release = { ...release, ...fallbackResult.rows[0] }
-			}
-		}
+				FROM canonical_recording c
+				LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
+				LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
+				LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rel.release_group
+				WHERE c.recording_mbid = $1
+			`, [id]),
 
-		// Get all recording relationships: samples, remixes, versions
-		const relationsResult = await pool.query(`
+			// Get listens directly
+			pool.query(`SELECT listens FROM recording_listens WHERE recording_mbid = $1`, [id]),
+
+			// Get all recording relationships: samples, remixes, versions
+			pool.query(`
 			WITH recording_relations AS (
 				-- Step 1: Gather all related recordings in both directions
 				-- Forward: this recording relates to others (e.g., "this samples X")
@@ -443,44 +424,69 @@ app.get("/recording/:id", async (c) => {
 				release_group_mbid, year, listens
 			FROM deduplicated
 			ORDER BY category, direction, listens DESC
-		`, [id])
+		`, [id]),
 
-		const relations = relationsResult.rows
+			// Get external URLs (YouTube, Spotify, etc.)
+			pool.query(`
+				SELECT u.url, lt.name as link_type
+				FROM musicbrainz.l_recording_url lru
+				JOIN musicbrainz.recording r ON r.id = lru.entity0
+				JOIN musicbrainz.url u ON u.id = lru.entity1
+				JOIN musicbrainz.link l ON l.id = lru.link
+				JOIN musicbrainz.link_type lt ON lt.id = l.link_type
+				WHERE r.gid = $1
+				ORDER BY lt.name
+			`, [id]),
+
+			// YouTube Music search (runs in parallel, may not be needed if MusicBrainz has URL)
+			searchYouTubeMusic(id, recording.artist_name, recording.name),
+		])
+
+		// Process release result
+		let release = releaseResult.rows[0] || null
+		const listens = listensResult.rows[0]?.listens || 0
+
+		// Fallback: if no canonical release, find earliest official album
+		if (!release?.release_group_mbid) {
+			const fallbackResult = await pool.query(`
+				SELECT rel.name as release_name, rg.gid as release_group_mbid,
+					rgm.first_release_date_year as year
+				FROM musicbrainz.recording r
+				JOIN musicbrainz.track t ON t.recording = r.id
+				JOIN musicbrainz.medium m ON m.id = t.medium
+				JOIN musicbrainz.release rel ON rel.id = m.release
+				JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
+				LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rg.id
+				WHERE r.gid = $1
+				  AND (rel.status IS NULL OR rel.status = 1)
+				  AND (rg.type IS NULL OR rg.type = 1)
+				ORDER BY rgm.first_release_date_year ASC NULLS LAST
+				LIMIT 1
+			`, [id])
+			if (fallbackResult.rows.length > 0) {
+				release = { ...release, ...fallbackResult.rows[0] }
+			}
+		}
 
 		// Categorize relations
+		const relations = relationsResult.rows
 		const samples = relations.filter((r: any) => r.category === 'samples' && r.direction === 'forward')
 		const sampledBy = relations.filter((r: any) => r.category === 'samples' && r.direction === 'backward')
 		const remixOf = relations.filter((r: any) => r.category === 'remixes' && r.direction === 'forward')
 		const remixes = relations.filter((r: any) => r.category === 'remixes' && r.direction === 'backward')
 		const versions = relations.filter((r: any) => r.category === 'versions')
 
-		// Get external URLs (YouTube, Spotify, etc.)
-		const urlsResult = await pool.query(`
-			SELECT u.url, lt.name as link_type
-			FROM musicbrainz.l_recording_url lru
-			JOIN musicbrainz.recording r ON r.id = lru.entity0
-			JOIN musicbrainz.url u ON u.id = lru.entity1
-			JOIN musicbrainz.link l ON l.id = lru.link
-			JOIN musicbrainz.link_type lt ON lt.id = l.link_type
-			WHERE r.gid = $1
-			ORDER BY lt.name
-		`, [id])
-
-		// Generate links, replacing with existing URLs where available
+		// Get YouTube video ID - prefer MusicBrainz URL, fall back to search result
 		const existingUrlMap = mapUrlsByService(urlsResult.rows)
-
-		// Get YouTube video ID (from MusicBrainz URL or via YouTube Music search)
 		let youtubeVideoId: string | null = null
 		const existingYoutubeUrl = existingUrlMap.get('youtube')
 		if (existingYoutubeUrl) {
 			const match = existingYoutubeUrl.match(/(?:v=|youtu\.be\/)([A-Za-z0-9_-]{11})/)
 			youtubeVideoId = match?.[1] || null
 		}
-		if (!youtubeVideoId) {
-			youtubeVideoId = await searchYouTubeMusic(id, recording.artist_name, recording.name)
-			if (youtubeVideoId) {
-				existingUrlMap.set('youtube', `https://www.youtube.com/watch?v=${youtubeVideoId}`)
-			}
+		if (!youtubeVideoId && youtubeSearchResult) {
+			youtubeVideoId = youtubeSearchResult
+			existingUrlMap.set('youtube', `https://www.youtube.com/watch?v=${youtubeVideoId}`)
 		}
 
 		const links = [
@@ -569,40 +575,34 @@ app.get("/artist/:id", async (c) => {
 	const id = c.req.param("id")
 
 	try {
-		// Get artist details
-		const artistResult = await pool.query(`
-			SELECT a.gid, a.name
-			FROM musicbrainz.artist a
-			WHERE a.gid = $1
-		`, [id])
-
-		if (artistResult.rows.length === 0) {
-			return c.html(render("error", {title: "Artist Not Found", status: 404, message: "Artist not found"}), 404)
-		}
-
-		const artist = artistResult.rows[0]
-
 		// Fetch artist image from fanart.tv (1s timeout)
 		const fetchFanart = async () => {
-			if (!FANART_API_KEY) return { image: null, imageFull: null }
+			if (!FANART_API_KEY) return { thumbnail: null, full: null }
 			try {
 				const res = await fetch(`https://webservice.fanart.tv/v3/music/${id}?api_key=${FANART_API_KEY}`, {
 					signal: AbortSignal.timeout(1000)
 				})
-				if (!res.ok) return { image: null, imageFull: null }
+				if (!res.ok) return { thumbnail: null, full: null }
 				const data = await res.json()
 				const images = data.artistthumb?.length ? data.artistthumb : data.artistbackground
 				const fullUrl = images?.[Math.floor(Math.random() * images.length)]?.url
-				if (!fullUrl) return { image: null, imageFull: null }
-				return { image: fullUrl.replace('/fanart/', '/preview/'), imageFull: fullUrl }
+				if (!fullUrl) return { thumbnail: null, full: null }
+				return { thumbnail: fullUrl.replace('/fanart/', '/preview/'), full: fullUrl }
 			} catch {
-				return { image: null, imageFull: null }
+				return { thumbnail: null, full: null }
 			}
 		}
 
-		// Run queries and fanart fetch in parallel
-		// Use CTE to batch album lookups efficiently (78ms vs 400ms)
-		const [samplesResult, urlsResult, fanart] = await Promise.all([
+		// Run all queries in parallel
+		const [artistResult, samplesResult, urlsResult, fanart] = await Promise.all([
+			// Get artist details
+			pool.query(`
+				SELECT a.gid, a.name
+				FROM musicbrainz.artist a
+				WHERE a.gid = $1
+			`, [id]),
+
+			// Get all sample relationships for this artist
 			pool.query(`
 				WITH sample_links AS (
 					SELECT array_agg(l.id) as ids FROM musicbrainz.link l WHERE l.link_type IN (69, 231)
@@ -657,6 +657,8 @@ app.get("/artist/:id", async (c) => {
 				LEFT JOIN musicbrainz.release_group_meta rgm2 ON rgm2.id = rg2.id
 				ORDER BY direction, listens DESC, sampler_title
 			`, [id]),
+
+			// Get external URLs (Spotify, YouTube, etc.)
 			pool.query(`
 				SELECT u.url, lt.name as link_type
 				FROM musicbrainz.l_artist_url lau
@@ -667,8 +669,15 @@ app.get("/artist/:id", async (c) => {
 				WHERE a.gid = $1
 				ORDER BY lt.name
 			`, [id]),
+
 			fetchFanart(),
 		])
+
+		if (artistResult.rows.length === 0) {
+			return c.html(render("error", {title: "Artist Not Found", status: 404, message: "Artist not found"}), 404)
+		}
+
+		const artist = artistResult.rows[0]
 
 		// Split combined results by direction
 		const samples = samplesResult.rows.filter((r: any) => r.direction === 'forward')
@@ -704,7 +713,7 @@ app.get("/artist/:id", async (c) => {
 			"@type": "MusicGroup",
 			"@id": `${SITE_URL}/artist/${id}`,
 			name: artist.name,
-			...(fanart.imageFull && { image: fanart.imageFull }),
+			...(fanart.full && { image: fanart.full }),
 			sameAs: [
 				`https://musicbrainz.org/artist/${id}`,
 				...Object.values(existingUrlMap)
@@ -716,13 +725,13 @@ app.get("/artist/:id", async (c) => {
 			description,
 			canonicalUrl: `${SITE_URL}/artist/${id}`,
 			ogType: "music.musician",
-			ogImage: fanart.imageFull || fanart.image,
+			ogImage: fanart.full || fanart.thumbnail,
 			schema,
 			artist: {
 				id: artist.gid,
 				name: artist.name,
-				image: fanart.image,
-				imageFull: fanart.imageFull,
+				thumbnail: fanart.thumbnail,
+				full: fanart.full,
 			},
 			links,
 			samples,

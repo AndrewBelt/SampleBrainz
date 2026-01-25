@@ -4,9 +4,9 @@ include mixins
 block content
 	article.artist
 		header.artist-header
-			if artist.image
-				a.artist-image-link(href=artist.imageFull target="_blank")
-					.artist-image(role="img" aria-label=`Photo of ${artist.name}` style=`background-image: url('${artist.image}')`)
+			if artist.thumbnail
+				a.artist-image-link(href=artist.full target="_blank")
+					.artist-image(role="img" aria-label=`Photo of ${artist.name}` style=`background-image: url('${artist.thumbnail}')`)
 			else
 				.artist-image(role="img" aria-label="No artist photo available" style="background-image: url('/placeholder.svg'); background-size: 40%; background-repeat: no-repeat; background-position: center;")
 			.artist-info
