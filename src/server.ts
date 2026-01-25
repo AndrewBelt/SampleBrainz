@@ -23,7 +23,7 @@ const pool = new Pool({
 
 // Configure each new connection
 pool.on("connect", (client) => {
-	client.query("SET jit = off")  // JIT can cause slow query times with complex queries
+	client.query("SET jit = off; SET statement_timeout = '2s'")
 })
 
 // Cached relation count (computed at startup)
@@ -210,6 +210,8 @@ app.get("/", async (c) => {
 				JOIN musicbrainz.artist_credit ac1 ON ac1.id = r1.artist_credit
 				JOIN musicbrainz.artist_credit ac2 ON ac2.id = r2.artist_credit
 				JOIN recording_listens rl1 ON rl1.recording_mbid = r1.gid AND rl1.listens >= $1
+				JOIN canonical_recording c1 ON c1.recording_mbid = r1.gid
+				JOIN canonical_recording c2 ON c2.recording_mbid = r2.gid
 				ORDER BY RANDOM()
 				LIMIT 20
 			)
@@ -267,20 +269,22 @@ app.get("/recording/:id", async (c) => {
 
 		const recording = recordingResult.rows[0]
 
-		// Get canonical release and listens from lookup tables
+		// Get canonical release from lookup table
 		const releaseResult = await pool.query(`
 			SELECT c.release_mbid, rel.name as release_name, rg.gid as release_group_mbid,
-				rgm.first_release_date_year as year, COALESCE(rl.listens, 0) as listens
+				rgm.first_release_date_year as year
 			FROM canonical_recording c
 			LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
 			LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
 			LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rel.release_group
-			LEFT JOIN recording_listens rl ON rl.recording_mbid = c.recording_mbid
 			WHERE c.recording_mbid = $1
 		`, [id])
 
 		let release = releaseResult.rows[0] || null
-		const listens = release?.listens || 0
+
+		// Get listens directly (not through canonical_recording)
+		const listensResult = await pool.query(`SELECT listens FROM recording_listens WHERE recording_mbid = $1`, [id])
+		const listens = listensResult.rows[0]?.listens || 0
 
 		// Fallback: if no canonical release, find earliest official album via track/medium
 		if (!release?.release_group_mbid) {

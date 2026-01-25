@@ -10,6 +10,7 @@ services:
     volumes:
       - ./pgdata:/var/lib/postgresql/data
     mem_limit: 4g
+    command: postgres -c shared_buffers=1GB
 
   manticore:
     image: manticoresearch/manticore:15.1.0

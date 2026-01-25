@@ -32,6 +32,12 @@ const pool = new Pool({
 	database: process.env.POSTGRES_DB || "musicbrainz_db",
 	user: process.env.POSTGRES_USER || "musicbrainz",
 	password: process.env.POSTGRES_PASSWORD || "musicbrainz",
+	max: 1, // Only need one connection for sequential import operations
+})
+
+// Configure import connections for bulk loading (high maintenance_work_mem)
+pool.on("connect", (client) => {
+	client.query("SET maintenance_work_mem = '512MB'")
 })
 
 // --- Helpers ---
@@ -209,8 +215,12 @@ async function importMb() {
 
 	console.log("\nSwapping schemas...")
 	await pool.query("DROP SCHEMA IF EXISTS musicbrainz_old CASCADE")
-	await pool.query("DROP SCHEMA IF EXISTS musicbrainz CASCADE")
-	await pool.query("ALTER SCHEMA musicbrainz_new RENAME TO musicbrainz")
+	await pool.query(`
+		BEGIN;
+		ALTER SCHEMA IF EXISTS musicbrainz RENAME TO musicbrainz_old;
+		ALTER SCHEMA musicbrainz_new RENAME TO musicbrainz;
+		COMMIT;
+	`)
 
 	console.log("\nVerification...")
 	const result = await pool.query(`
