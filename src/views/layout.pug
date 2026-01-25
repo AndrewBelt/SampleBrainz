@@ -6,10 +6,6 @@ html(lang="en")
 	head
 		meta(charset="UTF-8")
 		meta(name="viewport" content="width=device-width, initial-scale=1.0")
-		//- Preconnect to external services for faster resource loading
-		link(rel="preconnect" href="https://coverartarchive.org")
-		link(rel="dns-prefetch" href="https://coverartarchive.org")
-		link(rel="dns-prefetch" href="https://webservice.fanart.tv")
 		title= title ? title + " | " + siteName : siteName
 		meta(name="description" content=description || defaultDescription)
 		link(rel="canonical" href=canonicalUrl || siteUrl)
