@@ -6,6 +6,9 @@ html(lang="en")
 	head
 		meta(charset="UTF-8")
 		meta(name="viewport" content="width=device-width, initial-scale=1.0")
+		link(rel="icon" type="image/svg+xml" href="/icon.svg")
+		link(rel="icon" type="image/png" href="/icon.png")
+		link(rel="apple-touch-icon" href="/icon.png")
 		title= title ? title + " | " + siteName : siteName
 		meta(name="description" content=description || defaultDescription)
 		link(rel="canonical" href=canonicalUrl || siteUrl)
@@ -30,6 +33,7 @@ html(lang="en")
 		header.header
 			nav.header-inner
 				a.logo(href="/")
+					img.logo-icon(src="/icon.svg" alt="")
 					span.logo-main Sample
 					span.logo-dim Brainz
 				#searchbox
