@@ -1,6 +1,6 @@
 #!/bin/bash
-DB_USER="musicbrainz"
-DB_NAME="musicbrainz_db"
+DB_USER="samplebrainz"
+DB_NAME="samplebrainz"
 CONTAINER_NAME="sample-brainz-postgres-1"
 
 if [ -t 0 ]; then

@@ -9,9 +9,9 @@ import { Pool } from "pg"
 const pool = new Pool({
 	host: process.env.POSTGRES_HOST || "localhost",
 	port: parseInt(process.env.POSTGRES_PORT || "5432"),
-	database: process.env.POSTGRES_DB || "musicbrainz_db",
-	user: process.env.POSTGRES_USER || "musicbrainz",
-	password: process.env.POSTGRES_PASSWORD || "musicbrainz",
+	database: process.env.POSTGRES_DB || "samplebrainz",
+	user: process.env.POSTGRES_USER || "samplebrainz",
+	password: process.env.POSTGRES_PASSWORD || "samplebrainz",
 })
 
 async function searchYouTubeMusic(artist: string, title: string): Promise<string | null> {
@@ -70,8 +70,8 @@ async function main() {
 			// Look up title and artist
 			const infoResult = await client.query(`
 				SELECT r.name as title, ac.name as artist
-				FROM musicbrainz.recording r
-				JOIN musicbrainz.artist_credit ac ON ac.id = r.artist_credit
+				FROM mb.recording r
+				JOIN mb.artist_credit ac ON ac.id = r.artist_credit
 				WHERE r.gid = $1
 			`, [mbid])
 			if (infoResult.rows.length === 0) continue

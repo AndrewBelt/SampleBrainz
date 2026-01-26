@@ -8,9 +8,9 @@ const DELAY_MS = 500 // delay between downloads to be polite
 const pool = new Pool({
 	host: process.env.POSTGRES_HOST || "localhost",
 	port: parseInt(process.env.POSTGRES_PORT || "5432"),
-	database: process.env.POSTGRES_DB || "musicbrainz_db",
-	user: process.env.POSTGRES_USER || "musicbrainz",
-	password: process.env.POSTGRES_PASSWORD || "musicbrainz",
+	database: process.env.POSTGRES_DB || "samplebrainz",
+	user: process.env.POSTGRES_USER || "samplebrainz",
+	password: process.env.POSTGRES_PASSWORD || "samplebrainz",
 })
 
 async function isCached(mbid: string): Promise<boolean> {
@@ -58,13 +58,13 @@ async function main() {
 			rg.name as album_name,
 			ac.name as artist_name,
 			COALESCE(rl.listens, 0) as listens
-		FROM musicbrainz.l_recording_recording lrr
-		JOIN musicbrainz.link l ON l.id = lrr.link AND l.link_type IN (69, 231)
-		JOIN musicbrainz.recording r ON r.id = lrr.entity0 OR r.id = lrr.entity1
+		FROM mb.l_recording_recording lrr
+		JOIN mb.link l ON l.id = lrr.link AND l.link_type IN (69, 231)
+		JOIN mb.recording r ON r.id = lrr.entity0 OR r.id = lrr.entity1
 		LEFT JOIN canonical_recording c ON c.recording_mbid = r.gid
-		LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
-		LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
-		LEFT JOIN musicbrainz.artist_credit ac ON ac.id = rg.artist_credit
+		LEFT JOIN mb.release rel ON rel.gid = c.release_mbid
+		LEFT JOIN mb.release_group rg ON rg.id = rel.release_group
+		LEFT JOIN mb.artist_credit ac ON ac.id = rg.artist_credit
 		LEFT JOIN recording_listens rl ON rl.recording_mbid = r.gid
 		WHERE rg.gid IS NOT NULL
 		ORDER BY rg.gid, COALESCE(rl.listens, 0) DESC

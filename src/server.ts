@@ -17,9 +17,9 @@ const COVER_CACHE_MAX_AGE = 30 * 24 * 60 * 60 // 30 days in seconds
 const pool = new Pool({
 	host: process.env.POSTGRES_HOST || "localhost",
 	port: parseInt(process.env.POSTGRES_PORT || "5432"),
-	database: process.env.POSTGRES_DB || "musicbrainz_db",
-	user: process.env.POSTGRES_USER || "musicbrainz",
-	password: process.env.POSTGRES_PASSWORD || "musicbrainz",
+	database: process.env.POSTGRES_DB || "samplebrainz",
+	user: process.env.POSTGRES_USER || "samplebrainz",
+	password: process.env.POSTGRES_PASSWORD || "samplebrainz",
 })
 
 // Configure each new connection
@@ -46,29 +46,29 @@ async function init() {
 			rg1.gid as sampler_release_group_mbid, rgm1.first_release_date_year as sampler_year,
 			r2.gid as sampled_id, r2.name as sampled_title, ac2.name as sampled_artist,
 			rg2.gid as sampled_release_group_mbid, rgm2.first_release_date_year as sampled_year
-		FROM musicbrainz.l_recording_recording lrr
-		JOIN musicbrainz.link l ON l.id = lrr.link AND l.link_type IN (69, 231)
-		JOIN musicbrainz.recording r1 ON r1.id = lrr.entity0
-		JOIN musicbrainz.recording r2 ON r2.id = lrr.entity1
-		JOIN musicbrainz.artist_credit ac1 ON ac1.id = r1.artist_credit
-		JOIN musicbrainz.artist_credit ac2 ON ac2.id = r2.artist_credit
+		FROM mb.l_recording_recording lrr
+		JOIN mb.link l ON l.id = lrr.link AND l.link_type IN (69, 231)
+		JOIN mb.recording r1 ON r1.id = lrr.entity0
+		JOIN mb.recording r2 ON r2.id = lrr.entity1
+		JOIN mb.artist_credit ac1 ON ac1.id = r1.artist_credit
+		JOIN mb.artist_credit ac2 ON ac2.id = r2.artist_credit
 		JOIN recording_listens rl1 ON rl1.recording_mbid = r1.gid AND rl1.listens >= ${MIN_LISTEN_COUNT}
 		JOIN canonical_recording c1 ON c1.recording_mbid = r1.gid
 		JOIN canonical_recording c2 ON c2.recording_mbid = r2.gid
-		LEFT JOIN musicbrainz.release rel1 ON rel1.gid = c1.release_mbid
-		LEFT JOIN musicbrainz.release_group rg1 ON rg1.id = rel1.release_group
-		LEFT JOIN musicbrainz.release_group_meta rgm1 ON rgm1.id = rg1.id
-		LEFT JOIN musicbrainz.release rel2 ON rel2.gid = c2.release_mbid
-		LEFT JOIN musicbrainz.release_group rg2 ON rg2.id = rel2.release_group
-		LEFT JOIN musicbrainz.release_group_meta rgm2 ON rgm2.id = rg2.id
+		LEFT JOIN mb.release rel1 ON rel1.gid = c1.release_mbid
+		LEFT JOIN mb.release_group rg1 ON rg1.id = rel1.release_group
+		LEFT JOIN mb_derived.release_group_meta rgm1 ON rgm1.id = rg1.id
+		LEFT JOIN mb.release rel2 ON rel2.gid = c2.release_mbid
+		LEFT JOIN mb.release_group rg2 ON rg2.id = rel2.release_group
+		LEFT JOIN mb_derived.release_group_meta rgm2 ON rgm2.id = rg2.id
 	`)
 	await pool.query(`REFRESH MATERIALIZED VIEW popular_samples`)
 
 	// Load relation count
 	const result = await pool.query(`
 		SELECT COUNT(*) as count
-		FROM musicbrainz.l_recording_recording lrr
-		JOIN musicbrainz.link l ON l.id = lrr.link
+		FROM mb.l_recording_recording lrr
+		JOIN mb.link l ON l.id = lrr.link
 		WHERE l.link_type IN (231, 232, 227, 230, 1239, 226, 1238)
 	`)
 	cachedRelationCount = parseInt(result.rows[0].count)
@@ -316,10 +316,10 @@ app.get("/recording/:id", async (c) => {
 		// Get recording details with first artist gid for linking
 		const recordingResult = await pool.query(`
 			SELECT r.gid, r.name, ac.name as artist_name, a.gid as artist_mbid
-			FROM musicbrainz.recording r
-			JOIN musicbrainz.artist_credit ac ON ac.id = r.artist_credit
-			LEFT JOIN musicbrainz.artist_credit_name acn ON acn.artist_credit = ac.id AND acn.position = 0
-			LEFT JOIN musicbrainz.artist a ON a.id = acn.artist
+			FROM mb.recording r
+			JOIN mb.artist_credit ac ON ac.id = r.artist_credit
+			LEFT JOIN mb.artist_credit_name acn ON acn.artist_credit = ac.id AND acn.position = 0
+			LEFT JOIN mb.artist a ON a.id = acn.artist
 			WHERE r.gid = $1
 		`, [id])
 
@@ -336,9 +336,9 @@ app.get("/recording/:id", async (c) => {
 				SELECT c.release_mbid, rel.name as release_name, rg.gid as release_group_mbid,
 					rgm.first_release_date_year as year
 				FROM canonical_recording c
-				LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
-				LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
-				LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rel.release_group
+				LEFT JOIN mb.release rel ON rel.gid = c.release_mbid
+				LEFT JOIN mb.release_group rg ON rg.id = rel.release_group
+				LEFT JOIN mb_derived.release_group_meta rgm ON rgm.id = rel.release_group
 				WHERE c.recording_mbid = $1
 			`, [id]),
 
@@ -367,11 +367,11 @@ app.get("/recording/:id", async (c) => {
 					r2.gid as target_id,
 					r2.name as target_title,
 					ac.name as target_artist
-				FROM musicbrainz.l_recording_recording lrr
-				JOIN musicbrainz.link l ON l.id = lrr.link
-				JOIN musicbrainz.recording r1 ON r1.id = lrr.entity0
-				JOIN musicbrainz.recording r2 ON r2.id = lrr.entity1
-				JOIN musicbrainz.artist_credit ac ON ac.id = r2.artist_credit
+				FROM mb.l_recording_recording lrr
+				JOIN mb.link l ON l.id = lrr.link
+				JOIN mb.recording r1 ON r1.id = lrr.entity0
+				JOIN mb.recording r2 ON r2.id = lrr.entity1
+				JOIN mb.artist_credit ac ON ac.id = r2.artist_credit
 				WHERE r1.gid = $1
 				  AND l.link_type IN (231, 232, 227, 230, 1239, 226, 1238)
 
@@ -387,11 +387,11 @@ app.get("/recording/:id", async (c) => {
 					r2.gid as target_id,
 					r2.name as target_title,
 					ac.name as target_artist
-				FROM musicbrainz.l_recording_recording lrr
-				JOIN musicbrainz.link l ON l.id = lrr.link
-				JOIN musicbrainz.recording r1 ON r1.id = lrr.entity1
-				JOIN musicbrainz.recording r2 ON r2.id = lrr.entity0
-				JOIN musicbrainz.artist_credit ac ON ac.id = r2.artist_credit
+				FROM mb.l_recording_recording lrr
+				JOIN mb.link l ON l.id = lrr.link
+				JOIN mb.recording r1 ON r1.id = lrr.entity1
+				JOIN mb.recording r2 ON r2.id = lrr.entity0
+				JOIN mb.artist_credit ac ON ac.id = r2.artist_credit
 				WHERE r1.gid = $1
 				  AND l.link_type IN (231, 232, 227, 230, 1239, 226, 1238)
 			),
@@ -403,9 +403,9 @@ app.get("/recording/:id", async (c) => {
 					COALESCE(rl.listens, 0) as listens
 				FROM recording_relations rr
 				LEFT JOIN canonical_recording c ON c.recording_mbid = rr.target_id
-				LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
-				LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
-				LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rel.release_group
+				LEFT JOIN mb.release rel ON rel.gid = c.release_mbid
+				LEFT JOIN mb.release_group rg ON rg.id = rel.release_group
+				LEFT JOIN mb_derived.release_group_meta rgm ON rgm.id = rel.release_group
 				LEFT JOIN recording_listens rl ON rl.recording_mbid = rr.target_id
 			),
 			deduplicated AS (
@@ -429,11 +429,11 @@ app.get("/recording/:id", async (c) => {
 			// Get external URLs (YouTube, Spotify, etc.)
 			pool.query(`
 				SELECT u.url, lt.name as link_type
-				FROM musicbrainz.l_recording_url lru
-				JOIN musicbrainz.recording r ON r.id = lru.entity0
-				JOIN musicbrainz.url u ON u.id = lru.entity1
-				JOIN musicbrainz.link l ON l.id = lru.link
-				JOIN musicbrainz.link_type lt ON lt.id = l.link_type
+				FROM mb.l_recording_url lru
+				JOIN mb.recording r ON r.id = lru.entity0
+				JOIN mb.url u ON u.id = lru.entity1
+				JOIN mb.link l ON l.id = lru.link
+				JOIN mb.link_type lt ON lt.id = l.link_type
 				WHERE r.gid = $1
 				ORDER BY lt.name
 			`, [id]),
@@ -451,12 +451,12 @@ app.get("/recording/:id", async (c) => {
 			const fallbackResult = await pool.query(`
 				SELECT rel.name as release_name, rg.gid as release_group_mbid,
 					rgm.first_release_date_year as year
-				FROM musicbrainz.recording r
-				JOIN musicbrainz.track t ON t.recording = r.id
-				JOIN musicbrainz.medium m ON m.id = t.medium
-				JOIN musicbrainz.release rel ON rel.id = m.release
-				JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
-				LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rg.id
+				FROM mb.recording r
+				JOIN mb.track t ON t.recording = r.id
+				JOIN mb.medium m ON m.id = t.medium
+				JOIN mb.release rel ON rel.id = m.release
+				JOIN mb.release_group rg ON rg.id = rel.release_group
+				LEFT JOIN mb_derived.release_group_meta rgm ON rgm.id = rg.id
 				WHERE r.gid = $1
 				  AND (rel.status IS NULL OR rel.status = 1)
 				  AND (rg.type IS NULL OR rg.type = 1)
@@ -598,20 +598,20 @@ app.get("/artist/:id", async (c) => {
 			// Get artist details
 			pool.query(`
 				SELECT a.gid, a.name
-				FROM musicbrainz.artist a
+				FROM mb.artist a
 				WHERE a.gid = $1
 			`, [id]),
 
 			// Get all sample relationships for this artist
 			pool.query(`
 				WITH sample_links AS (
-					SELECT array_agg(l.id) as ids FROM musicbrainz.link l WHERE l.link_type IN (69, 231)
+					SELECT array_agg(l.id) as ids FROM mb.link l WHERE l.link_type IN (69, 231)
 				),
 				artist_recordings AS (
 					SELECT r.id, r.gid, r.name, r.artist_credit
-					FROM musicbrainz.recording r
-					JOIN musicbrainz.artist_credit_name acn ON acn.artist_credit = r.artist_credit AND acn.position = 0
-					WHERE acn.artist = (SELECT id FROM musicbrainz.artist WHERE gid = $1)
+					FROM mb.recording r
+					JOIN mb.artist_credit_name acn ON acn.artist_credit = r.artist_credit AND acn.position = 0
+					WHERE acn.artist = (SELECT id FROM mb.artist WHERE gid = $1)
 				),
 				sample_pairs AS (
 					SELECT 'forward' as direction,
@@ -620,10 +620,10 @@ app.get("/artist/:id", async (c) => {
 						COALESCE(rl.listens, 0) as listens
 					FROM artist_recordings ar
 					CROSS JOIN sample_links sl
-					JOIN musicbrainz.artist_credit ac1 ON ac1.id = ar.artist_credit
-					JOIN musicbrainz.l_recording_recording lrr ON lrr.entity0 = ar.id AND lrr.link = ANY(sl.ids)
-					JOIN musicbrainz.recording r2 ON r2.id = lrr.entity1
-					JOIN musicbrainz.artist_credit ac2 ON ac2.id = r2.artist_credit
+					JOIN mb.artist_credit ac1 ON ac1.id = ar.artist_credit
+					JOIN mb.l_recording_recording lrr ON lrr.entity0 = ar.id AND lrr.link = ANY(sl.ids)
+					JOIN mb.recording r2 ON r2.id = lrr.entity1
+					JOIN mb.artist_credit ac2 ON ac2.id = r2.artist_credit
 					LEFT JOIN recording_listens rl ON rl.recording_mbid = ar.gid
 
 					UNION ALL
@@ -634,10 +634,10 @@ app.get("/artist/:id", async (c) => {
 						COALESCE(rl.listens, 0)
 					FROM artist_recordings ar
 					CROSS JOIN sample_links sl
-					JOIN musicbrainz.artist_credit ac2 ON ac2.id = ar.artist_credit
-					JOIN musicbrainz.l_recording_recording lrr ON lrr.entity1 = ar.id AND lrr.link = ANY(sl.ids)
-					JOIN musicbrainz.recording r1 ON r1.id = lrr.entity0
-					JOIN musicbrainz.artist_credit ac1 ON ac1.id = r1.artist_credit
+					JOIN mb.artist_credit ac2 ON ac2.id = ar.artist_credit
+					JOIN mb.l_recording_recording lrr ON lrr.entity1 = ar.id AND lrr.link = ANY(sl.ids)
+					JOIN mb.recording r1 ON r1.id = lrr.entity0
+					JOIN mb.artist_credit ac1 ON ac1.id = r1.artist_credit
 					LEFT JOIN recording_listens rl ON rl.recording_mbid = ar.gid
 				)
 				SELECT sp.direction,
@@ -648,24 +648,24 @@ app.get("/artist/:id", async (c) => {
 					sp.listens
 				FROM sample_pairs sp
 				LEFT JOIN canonical_recording c1 ON c1.recording_mbid = sp.sampler_gid
-				LEFT JOIN musicbrainz.release rel1 ON rel1.gid = c1.release_mbid
-				LEFT JOIN musicbrainz.release_group rg1 ON rg1.id = rel1.release_group
-				LEFT JOIN musicbrainz.release_group_meta rgm1 ON rgm1.id = rg1.id
+				LEFT JOIN mb.release rel1 ON rel1.gid = c1.release_mbid
+				LEFT JOIN mb.release_group rg1 ON rg1.id = rel1.release_group
+				LEFT JOIN mb_derived.release_group_meta rgm1 ON rgm1.id = rg1.id
 				LEFT JOIN canonical_recording c2 ON c2.recording_mbid = sp.sampled_gid
-				LEFT JOIN musicbrainz.release rel2 ON rel2.gid = c2.release_mbid
-				LEFT JOIN musicbrainz.release_group rg2 ON rg2.id = rel2.release_group
-				LEFT JOIN musicbrainz.release_group_meta rgm2 ON rgm2.id = rg2.id
+				LEFT JOIN mb.release rel2 ON rel2.gid = c2.release_mbid
+				LEFT JOIN mb.release_group rg2 ON rg2.id = rel2.release_group
+				LEFT JOIN mb_derived.release_group_meta rgm2 ON rgm2.id = rg2.id
 				ORDER BY direction, listens DESC, sampler_title
 			`, [id]),
 
 			// Get external URLs (Spotify, YouTube, etc.)
 			pool.query(`
 				SELECT u.url, lt.name as link_type
-				FROM musicbrainz.l_artist_url lau
-				JOIN musicbrainz.artist a ON a.id = lau.entity0
-				JOIN musicbrainz.url u ON u.id = lau.entity1
-				JOIN musicbrainz.link l ON l.id = lau.link
-				JOIN musicbrainz.link_type lt ON lt.id = l.link_type
+				FROM mb.l_artist_url lau
+				JOIN mb.artist a ON a.id = lau.entity0
+				JOIN mb.url u ON u.id = lau.entity1
+				JOIN mb.link l ON l.id = lau.link
+				JOIN mb.link_type lt ON lt.id = l.link_type
 				WHERE a.gid = $1
 				ORDER BY lt.name
 			`, [id]),
@@ -778,9 +778,9 @@ app.get("/api/search", async (c) => {
 		const releaseResult = await pool.query(`
 			SELECT c.recording_mbid as id, rg.gid as release_group_mbid, rgm.first_release_date_year as year
 			FROM canonical_recording c
-			LEFT JOIN musicbrainz.release rel ON rel.gid = c.release_mbid
-			LEFT JOIN musicbrainz.release_group rg ON rg.id = rel.release_group
-			LEFT JOIN musicbrainz.release_group_meta rgm ON rgm.id = rg.id
+			LEFT JOIN mb.release rel ON rel.gid = c.release_mbid
+			LEFT JOIN mb.release_group rg ON rg.id = rel.release_group
+			LEFT JOIN mb_derived.release_group_meta rgm ON rgm.id = rg.id
 			WHERE c.recording_mbid = ANY($1)
 		`, [mbids])
 

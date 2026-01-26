@@ -29,9 +29,9 @@ const MANTICORE_URL = process.env.MANTICORE_URL || "http://localhost:9308"
 const pool = new Pool({
 	host: process.env.POSTGRES_HOST || "localhost",
 	port: parseInt(process.env.POSTGRES_PORT || "5432"),
-	database: process.env.POSTGRES_DB || "musicbrainz_db",
-	user: process.env.POSTGRES_USER || "musicbrainz",
-	password: process.env.POSTGRES_PASSWORD || "musicbrainz",
+	database: process.env.POSTGRES_DB || "samplebrainz",
+	user: process.env.POSTGRES_USER || "samplebrainz",
+	password: process.env.POSTGRES_PASSWORD || "samplebrainz",
 	max: 1, // Only need one connection for sequential import operations
 })
 
@@ -92,9 +92,9 @@ async function showStatus() {
 	console.log("\nDatabase:")
 
 	const tables = [
-		{ name: "musicbrainz.recording", query: "SELECT COUNT(*) FROM musicbrainz.recording" },
-		{ name: "musicbrainz.artist", query: "SELECT COUNT(*) FROM musicbrainz.artist" },
-		{ name: "musicbrainz.l_recording_recording", query: "SELECT COUNT(*) FROM musicbrainz.l_recording_recording" },
+		{ name: "mb.recording", query: "SELECT COUNT(*) FROM mb.recording" },
+		{ name: "mb.artist", query: "SELECT COUNT(*) FROM mb.artist" },
+		{ name: "mb.l_recording_recording", query: "SELECT COUNT(*) FROM mb.l_recording_recording" },
 		{ name: "recording_listens", query: "SELECT COUNT(*) FROM recording_listens" },
 		{ name: "canonical_recording", query: "SELECT COUNT(*) FROM canonical_recording" },
 	]
@@ -177,15 +177,18 @@ async function importMb() {
 	const mbdump = findDumpFile("mbdump.tar.bz2")
 	const derived = findDumpFile("mbdump-derived.tar.bz2")
 
-	console.log("Creating extensions and staging schema...")
+	console.log("Creating extensions and staging schemas...")
 	await pool.query(`
 		CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-		DROP SCHEMA IF EXISTS musicbrainz_new CASCADE;
-		CREATE SCHEMA musicbrainz_new;
+		DROP SCHEMA IF EXISTS mb_new CASCADE;
+		DROP SCHEMA IF EXISTS mb_derived_new CASCADE;
+		CREATE SCHEMA mb_new;
+		CREATE SCHEMA mb_derived_new;
 	`)
 
 	console.log("Creating tables...")
-	await pool.query(`SET search_path TO musicbrainz_new; ${readSQL("scripts/schema_tables.sql")}`)
+	await pool.query(`SET search_path TO mb_new; ${readSQL("scripts/schema_tables.sql")}`)
+	await pool.query(`SET search_path TO mb_derived_new; ${readSQL("scripts/schema_tables.sql")}`)
 
 	const client = await pool.connect()
 	const imported = new Set<string>()
@@ -195,8 +198,9 @@ async function importMb() {
 		if (tables.has(name) && !imported.has(name)) {
 			imported.add(name)
 			const nullChar = name.startsWith("l_") ? "" : "\\N"
-			console.log(`  ${name}`)
-			await pipeline(stream, client.query(pgCopyStreams.from(`COPY musicbrainz_new.${name} FROM STDIN WITH (FORMAT text, NULL '${nullChar}')`)))
+			const schema = MB_DERIVED_TABLES.includes(name) ? "mb_derived_new" : "mb_new"
+			console.log(`  ${schema}.${name}`)
+			await pipeline(stream, client.query(pgCopyStreams.from(`COPY ${schema}.${name} FROM STDIN WITH (FORMAT text, NULL '${nullChar}')`)))
 		} else {
 			stream.resume()
 		}
@@ -211,29 +215,34 @@ async function importMb() {
 	client.release()
 
 	console.log("\nCreating indexes...")
-	await pool.query(`SET search_path TO musicbrainz_new; ${readSQL("scripts/schema_indexes.sql")}`)
+	await pool.query(`SET search_path TO mb_new; ${readSQL("scripts/schema_indexes.sql")}`)
+	await pool.query(`SET search_path TO mb_derived_new; ${readSQL("scripts/schema_indexes.sql")}`)
 
 	console.log("\nSwapping schemas...")
-	await pool.query("DROP SCHEMA IF EXISTS musicbrainz_old CASCADE")
+	await pool.query("DROP SCHEMA IF EXISTS mb_old CASCADE")
+	await pool.query("DROP SCHEMA IF EXISTS mb_derived_old CASCADE")
 	await pool.query(`
 		BEGIN;
-		ALTER SCHEMA IF EXISTS musicbrainz RENAME TO musicbrainz_old;
-		ALTER SCHEMA musicbrainz_new RENAME TO musicbrainz;
+		ALTER SCHEMA IF EXISTS mb RENAME TO mb_old;
+		ALTER SCHEMA IF EXISTS mb_derived RENAME TO mb_derived_old;
+		ALTER SCHEMA mb_new RENAME TO mb;
+		ALTER SCHEMA mb_derived_new RENAME TO mb_derived;
 		COMMIT;
 	`)
 
 	console.log("\nVerification...")
 	const result = await pool.query(`
-		SELECT 'recording' as table_name, COUNT(*) as count FROM musicbrainz.recording
-		UNION ALL SELECT 'artist', COUNT(*) FROM musicbrainz.artist
-		UNION ALL SELECT 'l_recording_recording', COUNT(*) FROM musicbrainz.l_recording_recording
+		SELECT 'recording' as table_name, COUNT(*) as count FROM mb.recording
+		UNION ALL SELECT 'artist', COUNT(*) FROM mb.artist
+		UNION ALL SELECT 'l_recording_recording', COUNT(*) FROM mb.l_recording_recording
 	`)
 	for (const row of result.rows) {
 		console.log(`  ${row.table_name}: ${parseInt(row.count).toLocaleString()} rows`)
 	}
 
 	console.log("\nCleanup...")
-	await pool.query("DROP SCHEMA IF EXISTS musicbrainz_old CASCADE")
+	await pool.query("DROP SCHEMA IF EXISTS mb_old CASCADE")
+	await pool.query("DROP SCHEMA IF EXISTS mb_derived_old CASCADE")
 	await pool.query("SET search_path TO public")
 
 	console.log("Done.")
@@ -421,7 +430,7 @@ async function importSearch() {
 		index_exact_words = '1'
 	`)
 
-	const countResult = await pool.query("SELECT COUNT(*) FROM musicbrainz.recording")
+	const countResult = await pool.query("SELECT COUNT(*) FROM mb.recording")
 	const total = parseInt(countResult.rows[0].count)
 	console.log(`Indexing ${total.toLocaleString()} recordings...`)
 
@@ -440,13 +449,13 @@ async function importSearch() {
 				ac.name AS artist_name,
 				COALESCE(agg_aliases.names, '') AS artist_aliases,
 				COALESCE(rl.listens, 0) AS listens
-			FROM musicbrainz.recording r
-			JOIN musicbrainz.artist_credit ac ON ac.id = r.artist_credit
+			FROM mb.recording r
+			JOIN mb.artist_credit ac ON ac.id = r.artist_credit
 			LEFT JOIN recording_listens rl ON rl.recording_mbid = r.gid
 			LEFT JOIN (
 				SELECT acn.artist_credit, string_agg(DISTINCT aa.name, ' ') AS names
-				FROM musicbrainz.artist_credit_name acn
-				JOIN musicbrainz.artist_alias aa ON aa.artist = acn.artist
+				FROM mb.artist_credit_name acn
+				JOIN mb.artist_alias aa ON aa.artist = acn.artist
 				GROUP BY acn.artist_credit
 			) agg_aliases ON agg_aliases.artist_credit = r.artist_credit
 			ORDER BY r.gid
@@ -488,6 +497,9 @@ async function importSearch() {
 // --- Main ---
 
 async function main() {
+	// Ensure default search_path is public so unqualified tables go there
+	await pool.query("ALTER DATABASE samplebrainz SET search_path = public")
+
 	const args = process.argv.slice(2)
 
 	const steps = args.includes("all") ? ["mb", "listens", "canonical", "search"] : args

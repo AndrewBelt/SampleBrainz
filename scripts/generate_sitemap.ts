@@ -10,9 +10,9 @@ import { writeFileSync, mkdirSync } from "fs"
 const pool = new Pool({
 	host: process.env.POSTGRES_HOST || "localhost",
 	port: parseInt(process.env.POSTGRES_PORT || "5432"),
-	database: process.env.POSTGRES_DB || "musicbrainz_db",
-	user: process.env.POSTGRES_USER || "musicbrainz",
-	password: process.env.POSTGRES_PASSWORD || "musicbrainz",
+	database: process.env.POSTGRES_DB || "samplebrainz",
+	user: process.env.POSTGRES_USER || "samplebrainz",
+	password: process.env.POSTGRES_PASSWORD || "samplebrainz",
 })
 
 async function main() {
@@ -20,9 +20,9 @@ async function main() {
 
 	const result = await pool.query(`
 		SELECT DISTINCT r.gid
-		FROM musicbrainz.recording r
-		JOIN musicbrainz.l_recording_recording lrr ON lrr.entity0 = r.id OR lrr.entity1 = r.id
-		JOIN musicbrainz.link l ON l.id = lrr.link AND l.link_type IN (69, 231)
+		FROM mb.recording r
+		JOIN mb.l_recording_recording lrr ON lrr.entity0 = r.id OR lrr.entity1 = r.id
+		JOIN mb.link l ON l.id = lrr.link AND l.link_type IN (69, 231)
 		JOIN recording_listens rl ON rl.recording_mbid = r.gid
 		ORDER BY r.gid
 		LIMIT 40000
@@ -32,9 +32,9 @@ async function main() {
 	const sortedResult = await pool.query(`
 		WITH sample_recordings AS (
 			SELECT DISTINCT r.gid, rl.listens
-			FROM musicbrainz.recording r
-			JOIN musicbrainz.l_recording_recording lrr ON lrr.entity0 = r.id OR lrr.entity1 = r.id
-			JOIN musicbrainz.link l ON l.id = lrr.link AND l.link_type IN (69, 231)
+			FROM mb.recording r
+			JOIN mb.l_recording_recording lrr ON lrr.entity0 = r.id OR lrr.entity1 = r.id
+			JOIN mb.link l ON l.id = lrr.link AND l.link_type IN (69, 231)
 			JOIN recording_listens rl ON rl.recording_mbid = r.gid
 		)
 		SELECT gid FROM sample_recordings
