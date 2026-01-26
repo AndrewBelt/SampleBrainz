@@ -94,8 +94,8 @@ async function main() {
 				console.log(`[${processed}/${total}] ${artist} - ${title} (${listens} listens) -> not found`)
 			}
 
-			// Small delay to avoid rate limiting
-			await new Promise(resolve => setTimeout(resolve, 100))
+			// Delay to avoid rate limiting
+			await new Promise(resolve => setTimeout(resolve, 1000))
 		}
 
 		await client.query('CLOSE recording_cursor')

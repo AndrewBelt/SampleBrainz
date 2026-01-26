@@ -510,7 +510,6 @@ async function importSearch() {
 				JOIN mb.artist_alias aa ON aa.artist = acn.artist
 				GROUP BY acn.artist_credit
 			) agg_aliases ON agg_aliases.artist_credit = r.artist_credit
-			ORDER BY r.gid
 		`)
 
 		while (true) {
@@ -535,6 +534,9 @@ async function importSearch() {
 
 			const pct = (indexed / total * 100).toFixed(1)
 			process.stdout.write(`\r  ${indexed.toLocaleString()} / ${total.toLocaleString()} (${pct}%)`)
+
+			// Brief pause to reduce database contention
+			await new Promise(resolve => setTimeout(resolve, 50))
 		}
 
 		await client.query("COMMIT")
