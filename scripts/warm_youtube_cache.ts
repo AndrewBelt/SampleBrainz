@@ -1,5 +1,5 @@
 /**
- * Warm the YouTube cache for popular recordings with sample relations
+ * Warm the YouTube cache for popular recordings
  *
  * Usage: bun run scripts/warm_youtube_cache.ts
  */
@@ -38,51 +38,69 @@ async function searchYouTubeMusic(artist: string, title: string): Promise<string
 }
 
 async function main() {
-	console.log("Fetching popular recordings with sample relations...")
-
-	// Get recordings from popular_samples, excluding already cached
-	// Uses both sampler and sampled recordings from the materialized view
-	const result = await pool.query(`
-		WITH all_recordings AS (
-			SELECT sampler_id as mbid, sampler_title as title, sampler_artist as artist FROM popular_samples
-			UNION
-			SELECT sampled_id as mbid, sampled_title as title, sampled_artist as artist FROM popular_samples
-		)
-		SELECT ar.mbid, ar.title, ar.artist, rl.listens
-		FROM all_recordings ar
-		JOIN recording_listens rl ON rl.recording_mbid = ar.mbid
-		LEFT JOIN recording_youtube_cache yc ON yc.recording_mbid = ar.mbid
-		WHERE yc.recording_mbid IS NULL
-		ORDER BY rl.listens DESC
+	const countResult = await pool.query(`
+		SELECT COUNT(*) FROM recording_listens rl
+		WHERE NOT EXISTS (SELECT 1 FROM recording_youtube_cache yc WHERE yc.recording_mbid = rl.recording_mbid)
 	`)
+	const total = parseInt(countResult.rows[0].count)
+	console.log(`${total} uncached recordings`)
 
-	console.log(`Found ${result.rows.length} uncached recordings`)
-
+	const client = await pool.connect()
 	let cached = 0
 	let notFound = 0
+	let processed = 0
 
-	for (const row of result.rows) {
-		const { mbid, title, artist, listens } = row
+	try {
+		await client.query('BEGIN')
+		await client.query(`
+			DECLARE recording_cursor CURSOR WITH HOLD FOR
+			SELECT recording_mbid, listens FROM recording_listens rl
+			WHERE NOT EXISTS (SELECT 1 FROM recording_youtube_cache yc WHERE yc.recording_mbid = rl.recording_mbid)
+			ORDER BY listens DESC
+		`)
+		await client.query('COMMIT')
 
-		const videoId = await searchYouTubeMusic(artist, title)
+		while (true) {
+			const result = await client.query('FETCH 1 FROM recording_cursor')
+			if (result.rows.length === 0) break
 
-		// Cache the result (even if null)
-		await pool.query(
-			`INSERT INTO recording_youtube_cache (recording_mbid, video_id) VALUES ($1, $2)
-			 ON CONFLICT (recording_mbid) DO UPDATE SET video_id = $2`,
-			[mbid, videoId]
-		)
+			const { recording_mbid: mbid, listens } = result.rows[0]
+			processed++
 
-		if (videoId) {
-			cached++
-			console.log(`[${cached}] ${artist} - ${title} (${listens} listens) -> ${videoId}`)
-		} else {
-			notFound++
-			console.log(`[skip] ${artist} - ${title} (${listens} listens) -> not found`)
+			// Look up title and artist
+			const infoResult = await client.query(`
+				SELECT r.name as title, ac.name as artist
+				FROM musicbrainz.recording r
+				JOIN musicbrainz.artist_credit ac ON ac.id = r.artist_credit
+				WHERE r.gid = $1
+			`, [mbid])
+			if (infoResult.rows.length === 0) continue
+
+			const { title, artist } = infoResult.rows[0]
+			const videoId = await searchYouTubeMusic(artist, title)
+
+			// Cache the result (even if null)
+			await client.query(
+				`INSERT INTO recording_youtube_cache (recording_mbid, video_id) VALUES ($1, $2)
+				 ON CONFLICT (recording_mbid) DO UPDATE SET video_id = $2`,
+				[mbid, videoId]
+			)
+
+			if (videoId) {
+				cached++
+				console.log(`[${processed}/${total}] ${artist} - ${title} (${listens} listens) -> ${videoId}`)
+			} else {
+				notFound++
+				console.log(`[${processed}/${total}] ${artist} - ${title} (${listens} listens) -> not found`)
+			}
+
+			// Small delay to avoid rate limiting
+			await new Promise(resolve => setTimeout(resolve, 100))
 		}
 
-		// Small delay to avoid rate limiting
-		await new Promise(resolve => setTimeout(resolve, 100))
+		await client.query('CLOSE recording_cursor')
+	} finally {
+		client.release()
 	}
 
 	console.log(`\nDone. Cached: ${cached}, Not found: ${notFound}`)
