@@ -5,6 +5,7 @@
  *   bun scripts/import.ts              Show status
  *   bun scripts/import.ts all          Run all available imports
  *   bun scripts/import.ts mb           Import MusicBrainz tables
+ *   bun scripts/import.ts mb-derived   Import MusicBrainz derived tables
  *   bun scripts/import.ts listens      Import listen counts
  *   bun scripts/import.ts canonical    Import canonical recordings
  *   bun scripts/import.ts search       Build Manticore search index
@@ -130,16 +131,18 @@ async function showStatus() {
 
 	console.log("\nSteps:")
 	const tryFind = (pattern: string) => { try { findDumpFile(pattern); return true } catch { return false } }
-	const mbReady = tryFind("mbdump.tar.bz2") && tryFind("mbdump-derived.tar.bz2")
+	const mbReady = tryFind("mbdump.tar.bz2")
+	const mbDerivedReady = tryFind("mbdump-derived.tar.bz2")
 	const listensReady = tryFind("listenbrainz_listens.csv")
 	const canonicalReady = tryFind("musicbrainz-canonical-dump*.tar.zst")
 
 	console.log(`  mb         MusicBrainz tables      ${mbReady ? "ready" : "missing files"}`)
+	console.log(`  mb-derived MusicBrainz derived     ${mbDerivedReady ? "ready" : "missing files"}`)
 	console.log(`  listens    Listen counts           ${listensReady ? "ready" : "missing files"}`)
 	console.log(`  canonical  Canonical recordings    ${canonicalReady ? "ready" : "missing files"}`)
 	console.log(`  search     Manticore index         ready`)
 
-	console.log("\nUsage: bun scripts/import.ts [all|mb|listens|canonical|search...]")
+	console.log("\nUsage: bun scripts/import.ts [all|mb|mb-derived|listens|canonical|search...]")
 }
 
 // --- MusicBrainz Import ---
@@ -175,32 +178,27 @@ async function forEachTarEntry(
 
 async function importMb() {
 	const mbdump = findDumpFile("mbdump.tar.bz2")
-	const derived = findDumpFile("mbdump-derived.tar.bz2")
 
-	console.log("Creating extensions and staging schemas...")
+	console.log("Creating staging schema...")
 	await pool.query(`
 		CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 		DROP SCHEMA IF EXISTS mb_new CASCADE;
-		DROP SCHEMA IF EXISTS mb_derived_new CASCADE;
 		CREATE SCHEMA mb_new;
-		CREATE SCHEMA mb_derived_new;
 	`)
 
 	console.log("Creating tables...")
 	await pool.query(`SET search_path TO mb_new; ${readSQL("scripts/schema_tables.sql")}`)
-	await pool.query(`SET search_path TO mb_derived_new; ${readSQL("scripts/schema_tables.sql")}`)
 
 	const client = await pool.connect()
 	const imported = new Set<string>()
-	const tables = new Set([...MB_TABLES, ...MB_DERIVED_TABLES])
+	const tables = new Set(MB_TABLES)
 
 	const importTable = async (name: string, stream: Readable) => {
 		if (tables.has(name) && !imported.has(name)) {
 			imported.add(name)
 			const nullChar = name.startsWith("l_") ? "" : "\\N"
-			const schema = MB_DERIVED_TABLES.includes(name) ? "mb_derived_new" : "mb_new"
-			console.log(`  ${schema}.${name}`)
-			await pipeline(stream, client.query(pgCopyStreams.from(`COPY ${schema}.${name} FROM STDIN WITH (FORMAT text, NULL '${nullChar}')`)))
+			console.log(`  mb_new.${name}`)
+			await pipeline(stream, client.query(pgCopyStreams.from(`COPY mb_new.${name} FROM STDIN WITH (FORMAT text, NULL '${nullChar}')`)))
 		} else {
 			stream.resume()
 		}
@@ -208,27 +206,24 @@ async function importMb() {
 
 	console.log("\nImporting from mbdump...")
 	await forEachTarEntry(createReadStream(mbdump.path).pipe(unbzip2()), importTable)
-
-	console.log("\nImporting from mbdump-derived...")
-	await forEachTarEntry(createReadStream(derived.path).pipe(unbzip2()), importTable)
-
 	client.release()
 
 	console.log("\nCreating indexes...")
 	await pool.query(`SET search_path TO mb_new; ${readSQL("scripts/schema_indexes.sql")}`)
-	await pool.query(`SET search_path TO mb_derived_new; ${readSQL("scripts/schema_indexes.sql")}`)
 
 	console.log("\nSwapping schemas...")
 	await pool.query("DROP SCHEMA IF EXISTS mb_old CASCADE")
-	await pool.query("DROP SCHEMA IF EXISTS mb_derived_old CASCADE")
-	await pool.query(`
-		BEGIN;
-		ALTER SCHEMA IF EXISTS mb RENAME TO mb_old;
-		ALTER SCHEMA IF EXISTS mb_derived RENAME TO mb_derived_old;
-		ALTER SCHEMA mb_new RENAME TO mb;
-		ALTER SCHEMA mb_derived_new RENAME TO mb_derived;
-		COMMIT;
-	`)
+	const mbExists = await pool.query(`SELECT 1 FROM information_schema.schemata WHERE schema_name = 'mb'`)
+	if (mbExists.rows.length > 0) {
+		await pool.query(`
+			BEGIN;
+			ALTER SCHEMA mb RENAME TO mb_old;
+			ALTER SCHEMA mb_new RENAME TO mb;
+			COMMIT;
+		`)
+	} else {
+		await pool.query(`ALTER SCHEMA mb_new RENAME TO mb`)
+	}
 
 	console.log("\nVerification...")
 	const result = await pool.query(`
@@ -242,6 +237,63 @@ async function importMb() {
 
 	console.log("\nCleanup...")
 	await pool.query("DROP SCHEMA IF EXISTS mb_old CASCADE")
+	await pool.query("SET search_path TO public")
+
+	console.log("Done.")
+}
+
+async function importMbDerived() {
+	const derived = findDumpFile("mbdump-derived.tar.bz2")
+
+	console.log("Creating staging schema...")
+	await pool.query(`
+		DROP SCHEMA IF EXISTS mb_derived_new CASCADE;
+		CREATE SCHEMA mb_derived_new;
+	`)
+
+	console.log("Creating tables...")
+	await pool.query(`SET search_path TO mb_derived_new; ${readSQL("scripts/schema_tables.sql")}`)
+
+	const client = await pool.connect()
+	const imported = new Set<string>()
+	const tables = new Set(MB_DERIVED_TABLES)
+
+	const importTable = async (name: string, stream: Readable) => {
+		if (tables.has(name) && !imported.has(name)) {
+			imported.add(name)
+			console.log(`  mb_derived_new.${name}`)
+			await pipeline(stream, client.query(pgCopyStreams.from(`COPY mb_derived_new.${name} FROM STDIN WITH (FORMAT text, NULL '\\N')`)))
+		} else {
+			stream.resume()
+		}
+	}
+
+	console.log("\nImporting from mbdump-derived...")
+	await forEachTarEntry(createReadStream(derived.path).pipe(unbzip2()), importTable)
+	client.release()
+
+	console.log("\nCreating indexes...")
+	await pool.query(`SET search_path TO mb_derived_new; ${readSQL("scripts/schema_indexes.sql")}`)
+
+	console.log("\nSwapping schemas...")
+	await pool.query("DROP SCHEMA IF EXISTS mb_derived_old CASCADE")
+	const mbDerivedExists = await pool.query(`SELECT 1 FROM information_schema.schemata WHERE schema_name = 'mb_derived'`)
+	if (mbDerivedExists.rows.length > 0) {
+		await pool.query(`
+			BEGIN;
+			ALTER SCHEMA mb_derived RENAME TO mb_derived_old;
+			ALTER SCHEMA mb_derived_new RENAME TO mb_derived;
+			COMMIT;
+		`)
+	} else {
+		await pool.query(`ALTER SCHEMA mb_derived_new RENAME TO mb_derived`)
+	}
+
+	console.log("\nVerification...")
+	const result = await pool.query(`SELECT COUNT(*) as count FROM mb_derived.release_group_meta`)
+	console.log(`  release_group_meta: ${parseInt(result.rows[0].count).toLocaleString()} rows`)
+
+	console.log("\nCleanup...")
 	await pool.query("DROP SCHEMA IF EXISTS mb_derived_old CASCADE")
 	await pool.query("SET search_path TO public")
 
@@ -502,7 +554,7 @@ async function main() {
 
 	const args = process.argv.slice(2)
 
-	const steps = args.includes("all") ? ["mb", "listens", "canonical", "search"] : args
+	const steps = args.includes("all") ? ["mb", "mb-derived", "listens", "canonical", "search"] : args
 
 	if (steps.length === 0) {
 		await showStatus()
@@ -514,6 +566,9 @@ async function main() {
 			case "mb":
 				await importMb()
 				break
+			case "mb-derived":
+				await importMbDerived()
+				break
 			case "listens":
 				await importListens()
 				break
@@ -524,7 +579,7 @@ async function main() {
 				await importSearch()
 				break
 			default:
-				throw new Error(`Unknown step: ${step}. Valid steps: mb, listens, canonical, search, all`)
+				throw new Error(`Unknown step: ${step}. Valid: mb, mb-derived, listens, canonical, search, all`)
 		}
 	}
 
