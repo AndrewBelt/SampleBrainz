@@ -3,8 +3,8 @@ include mixins
 
 block content
 	section.intro
-		h1 Browse music sample relationships
-		p.intro-text Explore #{relationCount ? relationCount.toLocaleString() + ' ' : ''}connections between tracks. All metadata is in the public domain, curated by the #[a(href="https://musicbrainz.org") MusicBrainz] community.
+		h1 Explore music sample connections
+		p.intro-text Browse #{relationCount ? relationCount.toLocaleString() + ' ' : ''}sample and remix relationships between songs. All metadata is in the public domain, curated by the #[a(href="https://musicbrainz.org") MusicBrainz] community.
 
 	if recentSamples && recentSamples.length > 0
 		section.sample-section

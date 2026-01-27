@@ -292,7 +292,7 @@ app.get("/", async (c) => {
 		`)
 
 		return c.html(render("home", {
-			title: null,
+			title: "SampleBrainz | Explore music sample connections",
 			canonicalUrl: `${SITE_URL}/`,
 			relationCount: cachedRelationCount,
 			recentSamples: recentResult.rows,
@@ -300,7 +300,6 @@ app.get("/", async (c) => {
 	} catch (err) {
 		console.error("Home page error:", err)
 		return c.html(render("home", {
-			title: null,
 			canonicalUrl: `${SITE_URL}/`,
 			relationCount: cachedRelationCount,
 			recentSamples: [],
@@ -542,7 +541,7 @@ app.get("/recording/:id", async (c) => {
 		}
 
 		return c.html(render("recording", {
-			title: `${recording.name} by ${recording.artist_name}`,
+			title: `${recording.name} by ${recording.artist_name} | Music sample credits on SampleBrainz`,
 			description,
 			canonicalUrl: `${SITE_URL}/recording/${id}`,
 			ogType: "music.song",
@@ -721,7 +720,7 @@ app.get("/artist/:id", async (c) => {
 		}
 
 		return c.html(render("artist", {
-			title: artist.name,
+			title: `${artist.name} | Music sample credits on SampleBrainz`,
 			description,
 			canonicalUrl: `${SITE_URL}/artist/${id}`,
 			ogType: "music.musician",
