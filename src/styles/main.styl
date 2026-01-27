@@ -32,6 +32,9 @@ $max-width = 800px
 	padding 0
 	box-sizing border-box
 
+.hidden
+	display none !important
+
 html
 	height 100%
 	overflow-y scroll
@@ -122,13 +125,14 @@ a
 // Search
 // =============================================================================
 
-#searchbox
+.search-wrapper
 	flex 1
 	max-width 400px
+	position relative
 
 .search-input
 	width 100%
-	padding 8px 12px
+	padding 8px 32px 8px 12px
 	background var(--bg)
 	border 1px solid var(--border)
 	border-radius 3px
@@ -139,6 +143,23 @@ a
 	&:focus
 		outline none
 		border-color #999
+
+.search-clear
+	position absolute
+	right 4px
+	top 50%
+	transform translateY(-50%)
+	width 24px
+	height 24px
+	border none
+	background transparent
+	color var(--text-muted)
+	font-size 20px
+	line-height 1
+	cursor pointer
+	padding 0
+	&:hover
+		color var(--text)
 
 #search-overlay
 	display none
@@ -476,7 +497,7 @@ a.sample-item
 	.logo
 		align-self flex-start
 
-	#searchbox
+	.search-wrapper
 		max-width none
 
 	.recording-header

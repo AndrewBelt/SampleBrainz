@@ -36,7 +36,9 @@ html(lang="en")
 					img.logo-icon(src="/icon.svg" alt="")
 					span.logo-main Sample
 					span.logo-dim Brainz
-				#searchbox
+				.search-wrapper
+					input#search-input.search-input(type="text" placeholder="Search..." autofocus)
+					button#search-clear.search-clear.hidden(type="button") &times;
 
 		.container
 			#search-overlay
