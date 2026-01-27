@@ -77,7 +77,17 @@ async function main() {
 			if (infoResult.rows.length === 0) continue
 
 			const { title, artist } = infoResult.rows[0]
-			const videoId = await searchYouTubeMusic(artist, title)
+
+			let videoId: string | null = null
+			while (true) {
+				try {
+					videoId = await searchYouTubeMusic(artist, title)
+					break
+				} catch (err) {
+					console.log(`Rate limited, waiting 10 minutes...`)
+					await new Promise(resolve => setTimeout(resolve, 10 * 60 * 1000))
+				}
+			}
 
 			// Cache the result (even if null)
 			await client.query(
@@ -94,7 +104,6 @@ async function main() {
 				console.log(`[${processed}/${total}] ${artist} - ${title} (${listens} listens) -> not found`)
 			}
 
-			// Delay to avoid rate limiting
 			await new Promise(resolve => setTimeout(resolve, 1000))
 		}
 
