@@ -286,25 +286,21 @@ app.get("/cover/:mbid", async (c) => {
 
 // Home page
 app.get("/", async (c) => {
+	let recentSamples: any[] = []
 	try {
-		const recentResult = await pool.query(`
-			SELECT * FROM popular_samples ORDER BY RANDOM() LIMIT 20
-		`)
-
-		return c.html(render("home", {
-			title: "SampleBrainz | Explore music sample connections",
-			canonicalUrl: `${SITE_URL}/`,
-			relationCount: cachedRelationCount,
-			recentSamples: recentResult.rows,
-		}))
+		const result = await pool.query(`SELECT * FROM popular_samples ORDER BY RANDOM() LIMIT 20`)
+		recentSamples = result.rows
 	} catch (err) {
 		console.error("Home page error:", err)
-		return c.html(render("home", {
-			canonicalUrl: `${SITE_URL}/`,
-			relationCount: cachedRelationCount,
-			recentSamples: [],
-		}))
 	}
+
+	return c.html(render("home", {
+		title: "SampleBrainz | Explore music sample connections",
+		canonicalUrl: `${SITE_URL}/`,
+		ogImage: `${SITE_URL}/og-image.jpg`,
+		relationCount: cachedRelationCount,
+		recentSamples,
+	}))
 })
 
 // Recording detail page
