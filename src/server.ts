@@ -297,7 +297,6 @@ app.get("/", async (c) => {
 	return c.html(render("home", {
 		title: "SampleBrainz | Explore music sample connections",
 		canonicalUrl: `${SITE_URL}/`,
-		ogImage: `${SITE_URL}/og-image.jpg`,
 		relationCount: cachedRelationCount,
 		recentSamples,
 	}))
